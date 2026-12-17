@@ -64,6 +64,7 @@ import com.android.systemui.henshin.notifications.HenshinClock
 import com.android.systemui.henshin.notifications.HenshinDock
 import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinNotificationsViewModel
+import com.android.systemui.henshin.notifications.HenshinPlayer
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
@@ -254,7 +255,14 @@ constructor(
                     stackTopPadding = notificationStackPadding,
                     stackBottomPadding = { bottomPadding },
                     aboveNotifications = { modifier ->
-                        if (viewModel.showMedia) {
+                        if (viewModel.showMedia && isHenshin) {
+                            HenshinPlayer(
+                                viewModel.mediaViewModelFactory,
+                                henshinGlass,
+                                viewModel::onMediaSwipeToDismiss,
+                                modifier.padding(horizontal = notificationStackPadding),
+                            )
+                        } else if (viewModel.showMedia) {
                             Element(
                                 key = Media.Elements.MediaCarousel,
                                 modifier = modifier.padding(horizontal = notificationStackPadding),

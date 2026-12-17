@@ -41,6 +41,7 @@ import com.android.app.animation.Interpolators;
 import com.android.internal.widget.CachingIconView;
 import com.android.internal.widget.NotificationCloseButton;
 import com.android.internal.widget.NotificationExpandButton;
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.TransformableView;
 import com.android.systemui.statusbar.ViewTransformationHelper;
@@ -212,6 +213,10 @@ public class NotificationHeaderViewWrapper extends NotificationViewWrapper imple
         updateTransformedTypes();
         addRemainingTransformTypes();
         updateCropToPaddingForImageViews();
+        if (HenshinCards.isOn() && mExpandButton != null) {
+            // Only the arrow, without the pill around it. A number keeps its pill.
+            mExpandButton.setDefaultPillColor(0x01808080);
+        }
         Notification n = row.getEntryAdapter().getSbn().getNotification();
         mIcon.setTag(ImageTransformState.ICON_TAG, n.getSmallIcon());
 

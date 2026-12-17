@@ -909,7 +909,7 @@ private fun MediaBlock(
 }
 
 @Composable
-private fun Cover(art: Icon?, glass: HenshinGlass, size: Dp) {
+internal fun Cover(art: Icon?, glass: HenshinGlass, size: Dp) {
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -935,7 +935,7 @@ private fun Cover(art: Icon?, glass: HenshinGlass, size: Dp) {
 }
 
 @Composable
-private fun MediaText(card: MediaCardViewModel, glass: HenshinGlass, modifier: Modifier) {
+internal fun MediaText(card: MediaCardViewModel, glass: HenshinGlass, modifier: Modifier) {
     Column(modifier.clearAndSetSemantics {}) {
         Line(card.title, glass.ink, 14.sp, FontWeight.SemiBold)
         Line(card.subtitle, glass.soft, 12.sp)
@@ -943,7 +943,7 @@ private fun MediaText(card: MediaCardViewModel, glass: HenshinGlass, modifier: M
 }
 
 @Composable
-private fun MediaButtons(
+internal fun MediaButtons(
     card: MediaCardViewModel,
     glass: HenshinGlass,
     size: Dp,
@@ -989,7 +989,7 @@ private fun MediaButtons(
 }
 
 @Composable
-private fun MediaButton(action: MediaSecondaryActionViewModel, glass: HenshinGlass, size: Dp) {
+internal fun MediaButton(action: MediaSecondaryActionViewModel, glass: HenshinGlass, size: Dp) {
     if (action !is MediaSecondaryActionViewModel.Action) {
         Spacer(Modifier.size(size))
         return
