@@ -3983,7 +3983,15 @@ public class NotificationStackScrollLayout
      * keep every tap for itself.
      */
     private boolean isBesideHenshinCards(float x, float y) {
-        if (!HenshinCards.isOn() || mScrollViewFields.clippingShape == null) return false;
+        if (!HenshinCards.isOn()) return false;
+        if (mScrollViewFields.clippingShape == null) {
+            // A notification that pops up over the control center only needs its own place.
+            if (mTopHeadsUpRow == null || onKeyguard()) return false;
+            ExpandableNotificationRow parent = mTopHeadsUpRow.getNotificationParent();
+            ExpandableNotificationRow row = parent != null ? parent : mTopHeadsUpRow;
+            float top = row.getTranslationY();
+            return y < top || y > top + row.getActualHeight();
+        }
         return y > mAmbientState.getStackCutoff()
                 || getChildAtPosition(x, y, false /* requireMinHeight */,
                         false /* ignoreDecors */, false /* ignoreWidth */) == null;
