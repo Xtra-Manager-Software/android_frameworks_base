@@ -96,6 +96,7 @@ import com.android.keyguard.KeyguardSliceView;
 import com.android.systemui.Dependency;
 import com.android.systemui.Dumpable;
 import com.android.systemui.ExpandHelper;
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.henshin.glass.HenshinFade;
 import com.android.systemui.notifications.ui.YSpace;
 import com.android.systemui.res.R;
@@ -3965,7 +3966,8 @@ public class NotificationStackScrollLayout
             final float x = ev.getX(pointerIndex);
             final float y = ev.getY(pointerIndex);
 
-            if (outsideScrimBounds(x, y)) {
+            if (outsideScrimBounds(x, y)
+                    || (action == ACTION_DOWN && isBesideHenshinCards(x, y))) {
                 // onInterceptTouchEvent records the pointerId
                 mOutBoundsEventId = pointerId;
                 return true;
@@ -3975,6 +3977,17 @@ public class NotificationStackScrollLayout
         return false;
     }
 
+    /**
+     * Whether nothing of this view is at a place in the panel of HenshinOS. The player is above the
+     * notifications there and the buttons are below them. Both lie behind this view, which would
+     * keep every tap for itself.
+     */
+    private boolean isBesideHenshinCards(float x, float y) {
+        if (!HenshinCards.isOn() || mScrollViewFields.clippingShape == null) return false;
+        return y > mAmbientState.getStackCutoff()
+                || getChildAtPosition(x, y, false /* requireMinHeight */,
+                        false /* ignoreDecors */, false /* ignoreWidth */) == null;
+    }
 
     /**
      * For some reason, the NSSL doesn't want to handle this MotionEvent and prevent its children
