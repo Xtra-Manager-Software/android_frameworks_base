@@ -85,6 +85,11 @@ public class SectionHeaderView extends StackScrollerDecorView {
                         R.string.accessibility_notification_section_header_open_settings),
                 null
         );
+        if (HenshinCards.isOn()) {
+            applyHenshinStyle(
+                    mContext.getColor(com.android.internal.R.color.materialColorOnSurface),
+                    mContext.getColor(com.android.internal.R.color.materialColorOnSurfaceVariant));
+        }
     }
 
     @Override
@@ -152,17 +157,17 @@ public class SectionHeaderView extends StackScrollerDecorView {
     void setForegroundColors(@ColorInt int onSurface, @ColorInt int onSurfaceVariant) {
         mLabelView.setTextColor(onSurface);
         mClearAllButton.setImageTintList(ColorStateList.valueOf(onSurfaceVariant));
-        if (HenshinCards.isOn()) {
-            // A quiet title in line with the text of the clock, and a round button.
-            mLabelView.setTextColor(onSurfaceVariant);
-            mLabelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            int side = (int) (12 * getResources().getDisplayMetrics().density);
-            mContents.setPadding(side, 0, 0, 0);
-            GradientDrawable circle = new GradientDrawable();
-            circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(ColorUtils.setAlphaComponent(onSurface, 28));
-            int inset = (int) (9 * getResources().getDisplayMetrics().density);
-            mClearAllButton.setBackground(new InsetDrawable(circle, inset));
-        }
+        if (HenshinCards.isOn()) applyHenshinStyle(onSurface, onSurfaceVariant);
+    }
+
+    /** A quiet title in line with what is in the cards, and a round button. */
+    private void applyHenshinStyle(@ColorInt int onSurface, @ColorInt int onSurfaceVariant) {
+        mLabelView.setTextColor(onSurfaceVariant);
+        mLabelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(ColorUtils.setAlphaComponent(onSurface, 28));
+        int inset = (int) (9 * getResources().getDisplayMetrics().density);
+        mClearAllButton.setBackground(new InsetDrawable(circle, inset));
     }
 }

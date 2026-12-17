@@ -115,6 +115,8 @@ internal constructor(
         HenshinCards.add(
             object : HenshinCards.Listener {
                 override fun onStyleChange() {
+                    // The titles get their style when they are inflated.
+                    reinflateViews()
                     parent.requestLayout()
                 }
             }
