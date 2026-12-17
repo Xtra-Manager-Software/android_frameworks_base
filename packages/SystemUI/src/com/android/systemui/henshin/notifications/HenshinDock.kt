@@ -53,59 +53,92 @@ private val BUTTON = 52.dp
 /** The room, which the notifications leave for the buttons above the navigation bar. */
 val HENSHIN_DOCK = BUTTON + 24.dp
 
-/** The buttons of the panel, which stay below the notifications while these are scrolled. */
+/**
+ * The buttons of the panel, which stay below the notifications while these are scrolled, or beside
+ * them as [isStacked].
+ */
 @Composable
 fun HenshinDock(
     viewModel: HenshinNotificationsViewModel,
     glass: HenshinGlass,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    isStacked: Boolean = false,
 ) {
+    if (isStacked) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = modifier,
+        ) {
+            AnimatedVisibility(viewModel.canClear, enter = fadeIn(), exit = fadeOut()) {
+                ClearButton(glass, onClear)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                HistoryButton(viewModel, glass)
+                SettingsButton(viewModel, glass)
+            }
+        }
+        return
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(vertical = 12.dp),
     ) {
-        RoundButton(
-            R.drawable.notif_footer_btn_history,
-            R.string.notification_history_button_description,
-            glass,
-            viewModel::openHistory,
-        )
+        HistoryButton(viewModel, glass)
         AnimatedVisibility(
             viewModel.canClear,
             enter = fadeIn() + expandHorizontally(expandFrom = Alignment.CenterHorizontally),
             exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.CenterHorizontally),
         ) {
-            val about = stringResource(R.string.accessibility_clear_all)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.height(BUTTON)
-                        .widthIn(min = 148.dp, max = 220.dp)
-                        .block(glass)
-                        .clickable(role = Role.Button, onClick = onClear)
-                        .semantics { contentDescription = about }
-                        .padding(horizontal = 20.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_close), null, Modifier.size(20.dp), glass.ink)
-                Line(
-                    stringResource(R.string.clear_all_notifications_text),
-                    glass.ink,
-                    15.sp,
-                    FontWeight.SemiBold,
-                )
-            }
+            ClearButton(glass, onClear)
         }
-        RoundButton(
-            R.drawable.notif_footer_btn_settings,
-            R.string.notification_settings_button_description,
-            glass,
-            viewModel::openSettings,
+        SettingsButton(viewModel, glass)
+    }
+}
+
+@Composable
+private fun ClearButton(glass: HenshinGlass, onClick: () -> Unit) {
+    val about = stringResource(R.string.accessibility_clear_all)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier.height(BUTTON)
+                .widthIn(min = 148.dp, max = 220.dp)
+                .block(glass)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = about }
+                .padding(horizontal = 20.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_close), null, Modifier.size(20.dp), glass.ink)
+        Line(
+            stringResource(R.string.clear_all_notifications_text),
+            glass.ink,
+            15.sp,
+            FontWeight.SemiBold,
         )
     }
 }
+
+@Composable
+private fun HistoryButton(viewModel: HenshinNotificationsViewModel, glass: HenshinGlass) =
+    RoundButton(
+        R.drawable.notif_footer_btn_history,
+        R.string.notification_history_button_description,
+        glass,
+        viewModel::openHistory,
+    )
+
+@Composable
+private fun SettingsButton(viewModel: HenshinNotificationsViewModel, glass: HenshinGlass) =
+    RoundButton(
+        R.drawable.notif_footer_btn_settings,
+        R.string.notification_settings_button_description,
+        glass,
+        viewModel::openSettings,
+    )
 
 @Composable
 private fun RoundButton(

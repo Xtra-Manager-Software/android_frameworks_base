@@ -32,13 +32,14 @@ import com.android.systemui.henshin.volume.HenshinGlass
 import java.text.SimpleDateFormat
 import java.util.Date
 
-/** The time above the notifications, with the day beside it. */
+/** The time above the notifications, with the day beside it or [isStacked] below it. */
 @Composable
 fun HenshinClock(
     now: Date,
     glass: HenshinGlass,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isStacked: Boolean = false,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -52,26 +53,37 @@ fun HenshinClock(
                 )
             Triple(format(if (is24) "Hm" else "hm"), format("EEEE"), format("dMMMM"))
         }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            modifier
-                .clickable(
-                    interactionSource = null,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .semantics(mergeDescendants = true) {}
-                .padding(vertical = 6.dp),
-    ) {
-        // It is large enough for everyone, and must leave room for the day.
-        val size = with(LocalDensity.current) { 58.dp.toSp() }
-        Text(time.format(now), glass.ink, size, FontWeight.Medium)
-        Column {
+    val area =
+        modifier
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 6.dp)
+    // It is large enough for everyone, and must leave room for the day.
+    val size = with(LocalDensity.current) { 58.dp.toSp() }
+    val large = @Composable { Text(time.format(now), glass.ink, size, FontWeight.Medium) }
+    val small =
+        @Composable {
             Text(day.format(now), glass.ink, 16.sp, FontWeight.SemiBold)
             Text(date.format(now), glass.soft, 14.sp, FontWeight.Medium)
+        }
+    if (isStacked) {
+        Column(area) {
+            large()
+            small()
+        }
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = area,
+        ) {
+            large()
+            Column { small() }
         }
     }
 }
@@ -86,7 +98,6 @@ private fun Text(text: String, color: Color, size: TextUnit, weight: FontWeight)
                 lineHeight = size * 1.2f,
                 fontWeight = weight,
                 letterSpacing = 0.sp,
-                fontFeatureSettings = "tnum",
             ),
         color = { color },
         maxLines = 1,

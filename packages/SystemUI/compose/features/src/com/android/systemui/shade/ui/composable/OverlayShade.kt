@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -75,6 +77,7 @@ fun ContentScope.OverlayShade(
     panelColor: Color = Colors.panelBackground(enableTransparency),
     scrimColor: Color = Colors.ScrimBackground,
     fillsWidth: Boolean = false,
+    centeredWidth: Dp? = null,
     onBackgroundPlaced: (bounds: Rect, topCornerRadius: Float, bottomCornerRadius: Float) -> Unit =
         { _, _, _ ->
         },
@@ -87,6 +90,7 @@ fun ContentScope.OverlayShade(
     val panelAlignment =
         when {
             isFullWidth -> Alignment.TopCenter
+            centeredWidth != null -> Alignment.TopCenter
             alignmentOnWideScreens == Alignment.End -> Alignment.TopEnd
             else -> Alignment.TopStart
         }
@@ -101,10 +105,22 @@ fun ContentScope.OverlayShade(
         Box(
             modifier =
                 Modifier.fillMaxSize()
-                    .panelContainerPadding(
-                        isFullWidth,
-                        if (fillsWidth) Alignment.CenterHorizontally else alignmentOnWideScreens,
-                        statusBarHeightPx,
+                    .then(
+                        if (centeredWidth != null) {
+                            // The view of the notifications is in the middle of the window too.
+                            Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing
+                                    .union(WindowInsets(top = statusBarHeightPx))
+                                    .only(WindowInsetsSides.Vertical)
+                            )
+                        } else {
+                            Modifier.panelContainerPadding(
+                                isFullWidth,
+                                if (fillsWidth) Alignment.CenterHorizontally
+                                else alignmentOnWideScreens,
+                                statusBarHeightPx,
+                            )
+                        }
                     ),
             contentAlignment = panelAlignment,
         ) {
@@ -122,7 +138,7 @@ fun ContentScope.OverlayShade(
                         }
                         .then(
                             if (fillsWidth) Modifier.fillMaxWidth()
-                            else Modifier.width(Dimensions.PanelWidth)
+                            else Modifier.width(centeredWidth ?: Dimensions.PanelWidth)
                         )
                         // TODO(440566878): Investigate if this can be optimized by replacing with
                         // onLayoutRectChanged.

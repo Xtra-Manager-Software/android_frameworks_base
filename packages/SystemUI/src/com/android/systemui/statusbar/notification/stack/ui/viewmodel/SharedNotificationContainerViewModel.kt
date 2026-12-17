@@ -38,6 +38,8 @@ import com.android.systemui.communal.domain.interactor.CommunalSceneInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.henshin.glass.HENSHIN_MIDDLE
+import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.henshin.shade.PanelSlide
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
@@ -130,6 +132,7 @@ import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteracto
 import dagger.Lazy
 import javax.inject.Inject
 import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
@@ -299,7 +302,8 @@ constructor(
                     shadeModeInteractor.shadeMode,
                     shadeModeInteractor.isFullWidthShade,
                     configurationInteractor.onAnyConfigurationChange,
-                ) { horizontalAlignment, shadeMode, isFullWidthShade, _ ->
+                    HenshinCards.isCentered,
+                ) { horizontalAlignment, shadeMode, isFullWidthShade, _, isCentered ->
                     with(context.resources) {
                         val marginHorizontal =
                             getDimensionPixelSize(
@@ -343,6 +347,17 @@ constructor(
                             } else {
                                 Int.MAX_VALUE
                             }
+
+                        if (isCentered) {
+                            return@combine ConfigurationBasedDimensions(
+                                HorizontalPosition.Center((HENSHIN_MIDDLE.value * displayMetrics.density).roundToInt()),
+                                marginStart = 0,
+                                marginTop = 0,
+                                marginEnd = 0,
+                                marginBottom =
+                                    getDimensionPixelSize(R.dimen.notification_panel_margin_bottom),
+                            )
+                        }
 
                         val horizontalPosition =
                             when (horizontalAlignment) {
@@ -1221,6 +1236,9 @@ constructor(
          * [maxWidth], whichever dimension is smaller.
          */
         data class MiddleToEdge(val maxWidth: Int = Int.MAX_VALUE) : HorizontalPosition
+
+        /** The container is in the middle of the screen, and has this width. */
+        data class Center(val width: Int) : HorizontalPosition
     }
 
     companion object {

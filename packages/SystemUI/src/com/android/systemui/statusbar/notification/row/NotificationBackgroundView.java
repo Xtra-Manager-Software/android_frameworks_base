@@ -257,7 +257,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private void drawCard(Canvas canvas, Drawable drawable) {
         if (drawable == mBackground && drawable instanceof LayerDrawable layers
                 && Color.alpha(mTintColor) < 255 && !mExpandAnimationRunning
-                && mHenshinCard.draw(canvas, drawable.getBounds(), mCornerRadii)) {
+                && mHenshinCard.draw(canvas, drawable.getBounds(), mCornerRadii, mTintColor)) {
             for (int i = 1; i < layers.getNumberOfLayers(); i++) {
                 layers.getDrawable(i).draw(canvas);
             }

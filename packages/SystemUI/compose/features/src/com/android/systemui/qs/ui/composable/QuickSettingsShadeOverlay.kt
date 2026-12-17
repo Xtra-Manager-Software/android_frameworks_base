@@ -249,7 +249,9 @@ constructor(
                         OverlayShadeHeader(
                             viewModel = headerViewModel,
                             notificationsHighlight = headerViewModel.inactiveChipHighlight,
-                            quickSettingsHighlight = ChipHighlightModel.Strong,
+                            quickSettingsHighlight =
+                                if (isHenshin) ChipHighlightModel.Transparent
+                                else ChipHighlightModel.Strong,
                             showClock = !isHenshin,
                             showCarrierInsteadOfDate = isHenshin,
                             modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
@@ -279,7 +281,7 @@ constructor(
  * for the column, which a larger screen has in its corner.
  */
 @Composable
-private fun isWideHenshin(henshinControls: HenshinControlsRepository): Boolean {
+internal fun isWideHenshin(henshinControls: HenshinControlsRepository): Boolean {
     val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
     return isHenshin &&
         !LocalSceneContainerPreloadedResources.current.isFullWidthShade &&

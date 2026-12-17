@@ -96,6 +96,7 @@ import com.android.keyguard.KeyguardSliceView;
 import com.android.systemui.Dependency;
 import com.android.systemui.Dumpable;
 import com.android.systemui.ExpandHelper;
+import com.android.systemui.henshin.glass.HenshinFade;
 import com.android.systemui.notifications.ui.YSpace;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -543,6 +544,7 @@ public class NotificationStackScrollLayout
      * The clip path used to clip the view in a rounded way.
      */
     private final Path mRoundedClipPath = new Path();
+    private final HenshinFade mHenshinFade = new HenshinFade(getContext());
 
     /** The clip path defining where we are NOT allowed to draw. */
     private final Path mNegativeRoundedClipPath = new Path();
@@ -6911,7 +6913,13 @@ public class NotificationStackScrollLayout
                 //  of in dispatchDraw
                 applyClipToCanvas(canvas);
             }
+            final ShadeScrollState scroll = mScrollViewFields.scrollState;
+            final YSpace bounds = mAmbientState.getStackBounds();
+            final int layer = mHenshinFade.begin(canvas, bounds.top, bounds.bottom,
+                    scroll.getScrollPosition(),
+                    scroll.getMaxScrollPosition() - scroll.getScrollPosition());
             super.dispatchDraw(canvas);
+            mHenshinFade.end(canvas, layer);
         }
     }
 

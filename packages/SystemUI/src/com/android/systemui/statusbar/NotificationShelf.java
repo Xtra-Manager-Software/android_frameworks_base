@@ -43,6 +43,7 @@ import com.android.app.animation.Interpolators;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.animation.ShadeInterpolation;
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.transition.LargeScreenShadeInterpolator;
@@ -209,6 +210,16 @@ public class NotificationShelf extends ActivatableNotificationView {
                 + ')';
     }
 
+    /** The notifications fade at the end of a panel of HenshinOS, so that this has no height. */
+    private boolean isReplacedByFade() {
+        return HenshinCards.isOn() && mAmbientState != null && !mAmbientState.isOnKeyguard();
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+        return isReplacedByFade() ? 0 : super.getIntrinsicHeight();
+    }
+
     /**
      * Update the state of the shelf.
      */
@@ -254,6 +265,7 @@ public class NotificationShelf extends ActivatableNotificationView {
             }
 
             viewState.hidden = !mAmbientState.isShadeExpanded()
+                    || isReplacedByFade()
                     || mAmbientState.isPulsing()
                     || algorithmState.firstViewInShelf == null
                     || (mAmbientState.isOnKeyguard() && mDisableNotificationShelfOnKeyguard);

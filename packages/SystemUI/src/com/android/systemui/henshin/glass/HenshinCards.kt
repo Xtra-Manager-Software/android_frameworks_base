@@ -8,6 +8,7 @@ package com.android.systemui.henshin.glass
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -21,10 +22,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.kyant.backdrop.effects.LensEffect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** The width of the notifications in the middle of a phone that lies on its side. */
+val HENSHIN_MIDDLE = 412.dp
 
 /**
  * What the cards of the notifications need to look like the blocks of the control center. They are
@@ -61,6 +66,11 @@ object HenshinCards {
     val isOn: Boolean
         get() = style.value
 
+    private val centered = MutableStateFlow(false)
+
+    /** Whether the notifications are in the middle of a phone that lies on its side. */
+    val isCentered = centered.asStateFlow()
+
     private var corner = HenshinGlass.corner(HenshinGlass.DEFAULT_CORNER)
 
     @JvmStatic
@@ -76,6 +86,10 @@ object HenshinCards {
     fun show(glass: Glass?) {
         this.glass = glass
         listeners.toList().forEach { it.onGlassChange() }
+    }
+
+    fun setCentered(isCentered: Boolean) {
+        centered.value = isCentered
     }
 
     fun setStyle(isOn: Boolean, roundness: Int) {
@@ -160,8 +174,11 @@ class HenshinCard(private val view: View) :
         return true
     }
 
-    /** False where the card has no glass, and has to be drawn as before. */
-    fun draw(canvas: Canvas, bounds: Rect, radii: FloatArray): Boolean {
+    /**
+     * False where the card has no glass, and has to be drawn as before. The [color] which an app
+     * chose is nearly opaque, as its text depends on that.
+     */
+    fun draw(canvas: Canvas, bounds: Rect, radii: FloatArray, color: Int): Boolean {
         val glass = HenshinCards.glass
         if (glass == null || !canvas.isHardwareAccelerated || bounds.isEmpty) {
             if (node.hasDisplayList()) node.discardDisplayList()
@@ -205,7 +222,7 @@ class HenshinCard(private val view: View) :
             node.alpha = glass.alpha
             canvas.drawRenderNode(node)
         }
-        canvas.drawColor(glass.surface)
+        canvas.drawColor(if (Color.alpha(color) > CHOSEN) color else glass.surface)
         canvas.drawPath(path, edge)
         canvas.restore()
         return true
@@ -223,6 +240,7 @@ class HenshinCard(private val view: View) :
     }
 
     private companion object {
+        const val CHOSEN = 200
         val NIGHT_EDGE = intArrayOf(0x5CFFFFFF, 0x14FFFFFF, 0x38FFFFFF)
         val DAY_EDGE = intArrayOf(0xE6FFFFFF.toInt(), 0x4DFFFFFF, 0xB3FFFFFF.toInt())
     }
