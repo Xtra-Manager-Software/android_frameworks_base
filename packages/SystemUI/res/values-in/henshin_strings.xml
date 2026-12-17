@@ -7,4 +7,20 @@
     <string name="henshin_volume_more">Semua suara</string>
     <string name="henshin_volume_move_left">Pindahkan ke kiri</string>
     <string name="henshin_volume_move_right">Pindahkan ke kanan</string>
+    <string name="henshin_media_idle">Tidak ada yang diputar</string>
+    <string name="henshin_edit_add">Tambah</string>
+    <string name="henshin_edit_tidy">Rapikan</string>
+    <string name="henshin_edit_undo">Urungkan</string>
+    <string name="henshin_edit_reset">Reset</string>
+    <string name="henshin_edit_done">Selesai</string>
+    <string name="henshin_edit_hint">Tahan untuk memindahkan. Tarik sudutnya untuk mengubah ukuran.</string>
+    <string name="henshin_edit_search">Cari kontrol</string>
+    <string name="henshin_edit_none">Kontrol tidak ditemukan</string>
+    <string name="henshin_block_brightness">Kecerahan</string>
+    <string name="henshin_block_volume">Volume</string>
+    <string name="henshin_block_links">Koneksi</string>
+    <string name="henshin_block_media">Pemutar media</string>
+    <string name="henshin_edit_resize">Ubah ukuran</string>
+    <string name="henshin_edit_up">Pindahkan ke atas</string>
+    <string name="henshin_edit_down">Pindahkan ke bawah</string>
 </resources>

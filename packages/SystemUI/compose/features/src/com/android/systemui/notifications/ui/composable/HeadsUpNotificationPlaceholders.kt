@@ -143,7 +143,10 @@ fun ContentScope.SnoozableHeadsUpNotificationPlaceholder(
                 .thenIf(horizontalAlignment != Alignment.CenterHorizontally) {
                     Modifier.width { halfScreenWidth }
                 }
-                .headsUpSnoozeDraggable(controller = snoozeController)
+                // Even while disabled it would take the touches for what is below it.
+                .thenIf(isSnoozable) {
+                    Modifier.headsUpSnoozeDraggable(controller = snoozeController)
+                }
                 .offset {
                     IntOffset(
                         x = if (horizontalAlignment == Alignment.End) halfScreenWidth else 0,

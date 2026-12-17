@@ -15,6 +15,8 @@
  */
 package com.android.systemui.qs.ui.composable
 
+import com.android.systemui.henshin.controls.henshinControlsRepository
+import com.android.systemui.henshin.controls.henshinControlsViewModelFactory
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.qs.ui.viewmodel.quickSettingsContainerViewModelFactory
 import com.android.systemui.qs.ui.viewmodel.quickSettingsShadeOverlayActionsViewModelFactory
@@ -30,5 +32,7 @@ val Kosmos.quickSettingsShadeOverlay by
             quickSettingsContainerViewModelFactory = quickSettingsContainerViewModelFactory,
             notificationStackScrollView = { notificationScrollView },
             notificationsPlaceholderViewModelFactory = notificationsPlaceholderViewModelFactory,
+            henshinControls = henshinControlsRepository,
+            henshinControlsFactory = henshinControlsViewModelFactory,
         )
     }

@@ -42,6 +42,9 @@ class HenshinGlass(
     val ink: Color,
     val soft: Color,
     val well: Color,
+    /** The ground and the edge of a block on a panel. */
+    val block: Color,
+    val blockRim: Color,
     val accent: Color,
     val bright: Color,
     val deep: Color,
@@ -67,6 +70,8 @@ class HenshinGlass(
                     ink = Color(0xFFF2F4F8),
                     soft = Color(0xFFB4BCCB),
                     well = Color.White.copy(alpha = .10f),
+                    block = Color.White.copy(alpha = .11f),
+                    blockRim = Color.White.copy(alpha = .16f),
                     accent = Color(0xFF2F7BE6),
                     bright = Color(0xFF63ACFF),
                     deep = Color(0xFF1D4FA6),
@@ -81,6 +86,8 @@ class HenshinGlass(
                     ink = Color(0xFF0B1220),
                     soft = Color(0xFF465066),
                     well = Color(0xFF0B1220).copy(alpha = .09f),
+                    block = Color.White.copy(alpha = .58f),
+                    blockRim = Color.White.copy(alpha = .80f),
                     accent = Color(0xFF1763CF),
                     bright = Color(0xFF4C98F7),
                     deep = Color(0xFF1763CF),
@@ -151,8 +158,17 @@ class HenshinHorizon {
     private val shader = RuntimeShader(PLANET)
     private val paint = Paint()
 
-    fun DrawScope.draw(level: Float, glass: HenshinGlass, isDisabled: Boolean) {
+    fun DrawScope.draw(
+        level: Float,
+        glass: HenshinGlass,
+        isDisabled: Boolean,
+        isLying: Boolean = false,
+        bright: Color = glass.bright,
+        deep: Color = glass.deep,
+    ) {
         if (size.minDimension <= 0f) return
+        // A lying track is drawn standing, and turned to the right.
+        val size = if (isLying) Size(size.height, size.width) else size
         // The rim is hidden at both ends, so that empty is empty and full is full.
         val top = -size.width / (8 * CURVE) - 3.dp.toPx()
         val bottom = size.height + 2.dp.toPx()
@@ -163,10 +179,19 @@ class HenshinHorizon {
         shader.setFloatUniform("shown", (level / .03f).coerceIn(0f, 1f))
         shader.setFloatUniform("strength", if (isDisabled) .4f else 1f)
         shader.setFloatUniform("halo", if (glass.isNight) .55f else .34f)
-        shader.setFloatUniform("bright", glass.bright.red, glass.bright.green, glass.bright.blue)
-        shader.setFloatUniform("deep", glass.deep.red, glass.deep.green, glass.deep.blue)
+        shader.setFloatUniform("bright", bright.red, bright.green, bright.blue)
+        shader.setFloatUniform("deep", deep.red, deep.green, deep.blue)
         paint.shader = shader
-        drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+        drawIntoCanvas {
+            val canvas = it.nativeCanvas
+            val saved = canvas.save()
+            if (isLying) {
+                canvas.translate(size.height, 0f)
+                canvas.rotate(90f)
+            }
+            canvas.drawRect(0f, 0f, size.width, size.height, paint)
+            canvas.restoreToCount(saved)
+        }
     }
 
     private companion object {

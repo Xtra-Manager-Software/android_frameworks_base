@@ -71,6 +71,7 @@ fun ContentScope.OverlayShade(
     enableTransparency: Boolean,
     onScrimClicked: () -> Unit,
     modifier: Modifier = Modifier,
+    panelColor: Color = Colors.panelBackground(enableTransparency),
     onBackgroundPlaced: (bounds: Rect, topCornerRadius: Float, bottomCornerRadius: Float) -> Unit =
         { _, _, _ ->
         },
@@ -97,7 +98,7 @@ fun ContentScope.OverlayShade(
             contentAlignment = panelAlignment,
         ) {
             Panel(
-                enableTransparency = enableTransparency,
+                color = panelColor,
                 spec = panelSpec,
                 modifier =
                     Modifier.overscroll(verticalOverscrollEffect)
@@ -164,7 +165,7 @@ fun ContentScope.OverlayShade(
 
 @Composable
 private fun ContentScope.Panel(
-    enableTransparency: Boolean,
+    color: Color,
     spec: VerticalExpandContainerSpec,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)?,
@@ -172,9 +173,7 @@ private fun ContentScope.Panel(
 ) {
     Box(
         modifier =
-            modifier
-                .disableSwipesWhenScrolling()
-                .verticalExpandContainerBackground(Colors.panelBackground(enableTransparency), spec)
+            modifier.disableSwipesWhenScrolling().verticalExpandContainerBackground(color, spec)
     ) {
         Column {
             header?.invoke()

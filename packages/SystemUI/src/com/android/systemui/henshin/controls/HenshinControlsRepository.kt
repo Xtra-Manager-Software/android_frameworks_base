@@ -1,0 +1,126 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Gustyx-Power
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.henshin.controls
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.henshin.volume.HenshinGlass
+import com.android.systemui.settings.UserFileManager
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+import com.android.systemui.user.data.repository.UserRepository
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** The style of the control center, and where its blocks are, for each user. */
+@SysUISingleton
+class HenshinControlsRepository
+@Inject
+constructor(
+    @Application scope: CoroutineScope,
+    @Background background: CoroutineDispatcher,
+    settings: SecureSettingsRepository,
+    private val files: UserFileManager,
+    private val users: UserRepository,
+) {
+    /** Settings writes it. The other style is that of Android. */
+    val isHenshin: StateFlow<Boolean> =
+        settings
+            .intSetting(STYLE, HENSHIN)
+            .map { it == HENSHIN }
+            .stateIn(scope, SharingStarted.Eagerly, true)
+
+    val glassIntensity: StateFlow<Int> =
+        settings
+            .intSetting(GLASS_INTENSITY, HenshinGlass.DEFAULT_INTENSITY)
+            .map { it.coerceIn(0, 100) }
+            .stateIn(scope, SharingStarted.Eagerly, HenshinGlass.DEFAULT_INTENSITY)
+
+    private val current = MutableStateFlow<ControlsLayout?>(null)
+
+    /** Null until the user changes something. */
+    val layout: StateFlow<ControlsLayout?> = current.asStateFlow()
+
+    init {
+        scope.launch {
+            users.selectedUserInfo
+                .map { it.id }
+                .distinctUntilChanged()
+                .collectLatest { user ->
+                    current.value =
+                        withContext(background) {
+                            preferences(user).getString(LAYOUT, null)?.let(::parse)
+                        }
+                }
+        }
+    }
+
+    fun save(layout: ControlsLayout?) {
+        current.value = layout
+        preferences(users.getSelectedUserInfo().id).edit {
+            if (layout == null) remove(LAYOUT) else putString(LAYOUT, write(layout))
+        }
+    }
+
+    private fun preferences(user: Int): SharedPreferences =
+        files.getSharedPreferences(FILE, Context.MODE_PRIVATE, user)
+
+    private fun write(layout: ControlsLayout) =
+        JSONArray(
+                layout.blocks.map {
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("x", it.x)
+                        .put("y", it.y)
+                        .put("w", it.size.width)
+                        .put("h", it.size.height)
+                }
+            )
+            .toString()
+
+    private fun parse(text: String): ControlsLayout? =
+        try {
+            val array = JSONArray(text)
+            val blocks =
+                List(array.length()) { i ->
+                    val block = array.getJSONObject(i)
+                    ControlBlock(
+                        block.getString("id"),
+                        block.getInt("x"),
+                        block.getInt("y"),
+                        ControlSize(block.getInt("w"), block.getInt("h")),
+                    )
+                }
+            ControlsLayout(blocks)
+        } catch (_: JSONException) {
+            null
+        }
+
+    private companion object {
+        const val STYLE = "henshin_controls_style"
+        const val HENSHIN = 0
+        const val GLASS_INTENSITY = "henshin_glass_intensity"
+        const val FILE = "henshin_controls"
+        const val LAYOUT = "layout"
+    }
+}

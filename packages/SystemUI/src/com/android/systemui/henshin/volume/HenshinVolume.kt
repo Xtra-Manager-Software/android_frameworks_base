@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,6 +115,7 @@ import com.android.systemui.volume.dialog.sliders.domain.model.VolumeDialogSlide
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -488,7 +490,7 @@ private fun sideAction(
 }
 
 @Composable
-private fun Modifier.trackSemantics(
+internal fun Modifier.trackSemantics(
     track: HenshinTrack,
     action: CustomAccessibilityAction? = null,
 ): Modifier {
@@ -497,26 +499,39 @@ private fun Modifier.trackSemantics(
         if (model == null) return@clearAndSetSemantics
         contentDescription = model.label
         stateDescription = NumberFormat.getPercentInstance().format(track.target)
-        progressBarRangeInfo = ProgressBarRangeInfo(model.value, model.valueRange)
+        progressBarRangeInfo = ProgressBarRangeInfo(model.value, model.range)
         if (model.isDisabled) disabled()
         setProgress { wanted ->
-            // One step of the sound each time.
-            val step = if (wanted > model.value) 1f else if (wanted < model.value) -1f else 0f
-            track.moveToVolume(model.value + step)
+            // One step of the sound each time, or a part of a finer range.
+            val step = ((model.range.endInclusive - model.range.start) / 20).coerceAtLeast(1f)
+            track.moveToValue(model.value + step * sign(wanted - model.value))
             true
         }
         if (action != null) customActions = listOf(action)
     }
 }
 
-/** The planet, and the icon of the sound on it. */
+/** The planet, and the icon on it. A lying track fills from the left. */
 @Composable
-private fun Track(track: HenshinTrack, glass: HenshinGlass, icon: Float, modifier: Modifier) {
+internal fun Track(
+    track: HenshinTrack,
+    glass: HenshinGlass,
+    icon: Float,
+    modifier: Modifier,
+    isLying: Boolean = false,
+    bright: Color = glass.bright,
+    deep: Color = glass.deep,
+) {
     val horizon = remember { HenshinHorizon() }
     val model = track.model
-    Box(contentAlignment = Alignment.BottomCenter, modifier = modifier) {
+    Box(
+        contentAlignment = if (isLying) AbsoluteAlignment.CenterLeft else Alignment.BottomCenter,
+        modifier = modifier,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
-            with(horizon) { draw(track.level, glass, isDisabled = model?.isDisabled == true) }
+            with(horizon) {
+                draw(track.level, glass, model?.isDisabled == true, isLying, bright, deep)
+            }
         }
         if (model == null || icon <= 0f) return@Box
         // White on the planet, dark in front of a bright sky.
@@ -530,9 +545,10 @@ private fun Track(track: HenshinTrack, glass: HenshinGlass, icon: Float, modifie
                 },
                 label = "icon",
             )
+        val shownIcon = model.icon ?: return@Box
         AnimatedContent(
-            model.icon,
-            contentKey = { it.resId ?: it.drawable },
+            shownIcon,
+            contentKey = { it.resId ?: it },
             transitionSpec = {
                 (fadeIn(tween(140)) + scaleIn(spring(.6f, 700f), .6f)) togetherWith
                     (fadeOut(tween(90)) + scaleOut(tween(90), .8f))
@@ -540,12 +556,15 @@ private fun Track(track: HenshinTrack, glass: HenshinGlass, icon: Float, modifie
             contentAlignment = Alignment.Center,
             label = "sound",
             modifier =
-                Modifier.padding(bottom = 18.dp).size(24.dp).graphicsLayer {
-                    alpha = icon.coerceIn(0f, 1f)
-                    val size = .9f + .16f * track.level.coerceIn(0f, 1f)
-                    scaleX = size
-                    scaleY = size
-                },
+                (if (isLying) Modifier.absolutePadding(left = 18.dp)
+                    else Modifier.padding(bottom = 18.dp))
+                    .size(24.dp)
+                    .graphicsLayer {
+                        alpha = icon.coerceIn(0f, 1f)
+                        val size = .9f + .16f * track.level.coerceIn(0f, 1f)
+                        scaleX = size
+                        scaleY = size
+                    },
         ) {
             LoadedIcon(it, Modifier.size(24.dp), color)
         }
@@ -843,7 +862,7 @@ private fun Action(
 
 /** One line, which becomes smaller before it is cut. */
 @Composable
-private fun Label(text: String, color: Color, size: Int, modifier: Modifier) {
+internal fun Label(text: String, color: Color, size: Int, modifier: Modifier) {
     BasicText(
         text,
         modifier,
@@ -860,7 +879,7 @@ private fun Label(text: String, color: Color, size: Int, modifier: Modifier) {
 }
 
 /** Measures and places it in [bounds] of the window, without a new composition. */
-private fun Modifier.placeAt(bounds: () -> Rect) = layout { measurable, constraints ->
+internal fun Modifier.placeAt(bounds: () -> Rect) = layout { measurable, constraints ->
     val now = bounds()
     val width = now.width.roundToInt().coerceAtLeast(0)
     val height = now.height.roundToInt().coerceAtLeast(0)

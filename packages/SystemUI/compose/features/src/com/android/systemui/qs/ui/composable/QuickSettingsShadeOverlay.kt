@@ -87,6 +87,12 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
+import com.android.systemui.henshin.controls.HenshinControls
+import com.android.systemui.henshin.controls.HenshinControlsEditor
+import com.android.systemui.henshin.controls.HenshinControlsRepository
+import com.android.systemui.henshin.controls.HenshinControlsViewModel
+import com.android.systemui.henshin.controls.henshinPanelColor
+import com.android.systemui.henshin.controls.rememberPanelGlass
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
@@ -133,6 +139,8 @@ constructor(
     private val quickSettingsContainerViewModelFactory: QuickSettingsContainerViewModel.Factory,
     private val notificationStackScrollView: Lazy<NotificationScrollView>,
     private val notificationsPlaceholderViewModelFactory: NotificationsPlaceholderViewModel.Factory,
+    private val henshinControls: HenshinControlsRepository,
+    private val henshinControlsFactory: HenshinControlsViewModel.Factory,
 ) : Overlay {
 
     override val key = Overlays.QuickSettingsShade
@@ -204,6 +212,8 @@ constructor(
                 alignmentOnWideScreens = Alignment.End,
                 statusBarHeightPx = contentViewModel.statusBarHeightPx,
                 enableTransparency = contentViewModel.isTransparencyEnabled,
+                panelColor =
+                    henshinPanelColor(henshinControls, contentViewModel.isTransparencyEnabled),
                 onScrimClicked = contentViewModel::onScrimClicked,
                 onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
                     contentViewModel.onShadeOverlayBoundsChanged(bounds)
@@ -231,6 +241,8 @@ constructor(
                 QuickSettingsContainer(
                     contentViewModel = contentViewModel,
                     containerViewModel = quickSettingsContainerViewModel,
+                    henshinControls = henshinControls,
+                    henshinControlsFactory = henshinControlsFactory,
                 )
             }
             SnoozableHeadsUpNotificationPlaceholder(
@@ -263,6 +275,8 @@ private fun useBrightnessMirrorInOverlay(): Boolean {
 private fun ContentScope.QuickSettingsContainer(
     contentViewModel: QuickSettingsShadeOverlayContentViewModel,
     containerViewModel: QuickSettingsContainerViewModel,
+    henshinControls: HenshinControlsRepository,
+    henshinControlsFactory: HenshinControlsViewModel.Factory,
     modifier: Modifier = Modifier,
 ) {
     val isEditing by containerViewModel.editModeViewModel.isEditing.collectAsStateWithLifecycle()
@@ -305,16 +319,30 @@ private fun ContentScope.QuickSettingsContainer(
     ) { state ->
         when (state) {
             ShadeBodyState.Editing -> {
-                EditMode(
-                    viewModel = containerViewModel.editModeViewModel,
-                    modifier =
+                val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
+                if (isHenshin) {
+                    val scope = rememberCoroutineScope()
+                    HenshinControlsEditor(
+                        rememberViewModel("QuickSettingsContainer.editor", key = scope) {
+                            henshinControlsFactory.create(scope)
+                        },
+                        rememberPanelGlass(henshinControls, contentViewModel.isTransparencyEnabled),
                         modifier
                             .fillMaxWidth()
-                            .padding(
-                                horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
-                                vertical = QuickSettingsShade.Dimensions.VerticalPadding,
-                            ),
-                )
+                            .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
+                    )
+                } else {
+                    EditMode(
+                        viewModel = containerViewModel.editModeViewModel,
+                        modifier =
+                            modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = QuickSettingsShade.Dimensions.HorizontalPadding,
+                                    vertical = QuickSettingsShade.Dimensions.VerticalPadding,
+                                ),
+                    )
+                }
             }
 
             ShadeBodyState.TileDetails -> {
@@ -333,6 +361,8 @@ private fun ContentScope.QuickSettingsContainer(
                     isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
                     volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
                     audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
+                    henshinControls = henshinControls,
+                    henshinControlsFactory = henshinControlsFactory,
                     modifier = modifier.sysuiResTag("quick_settings_panel"),
                 )
             }
@@ -349,6 +379,8 @@ private fun ContentScope.QuickSettingsLayout(
     isTransparencyEnabled: Boolean,
     volumeSliderViewModel: AudioStreamSliderViewModel?,
     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
+    henshinControls: HenshinControlsRepository,
+    henshinControlsFactory: HenshinControlsViewModel.Factory,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -385,6 +417,24 @@ private fun ContentScope.QuickSettingsLayout(
         )
 
         VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
+
+        val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
+        if (isHenshin) {
+            val scope = rememberCoroutineScope()
+            val controls =
+                rememberViewModel("QuickSettingsLayout.henshin", key = scope) {
+                    henshinControlsFactory.create(scope)
+                }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                HenshinControls(
+                    controls,
+                    rememberPanelGlass(henshinControls, isTransparencyEnabled),
+                    isListening = { true },
+                )
+                VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
+            }
+            return@Column
+        }
 
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Media(

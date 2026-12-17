@@ -1,0 +1,48 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Gustyx-Power
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.henshin.controls
+
+import com.android.systemui.brightness.ui.viewmodel.brightnessSliderViewModelFactory
+import com.android.systemui.kosmos.Kosmos
+import com.android.systemui.kosmos.applicationCoroutineScope
+import com.android.systemui.kosmos.testDispatcher
+import com.android.systemui.media.remedia.ui.viewmodel.factory.mediaViewModelFactory
+import com.android.systemui.qs.panels.ui.viewmodel.editModeViewModel
+import com.android.systemui.qs.pipeline.domain.interactor.currentTilesInteractor
+import com.android.systemui.settings.fakeUserFileManager
+import com.android.systemui.shared.settings.data.repository.fakeSecureSettingsRepository
+import com.android.systemui.statusbar.notificationShadeWindowController
+import com.android.systemui.user.data.repository.userRepository
+import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.audioStreamSliderViewModelFactory
+import kotlinx.coroutines.CoroutineScope
+
+val Kosmos.henshinControlsRepository by
+    Kosmos.Fixture {
+        HenshinControlsRepository(
+            applicationCoroutineScope,
+            testDispatcher,
+            fakeSecureSettingsRepository,
+            fakeUserFileManager,
+            userRepository,
+        )
+    }
+
+val Kosmos.henshinControlsViewModelFactory by
+    Kosmos.Fixture {
+        object : HenshinControlsViewModel.Factory {
+            override fun create(scope: CoroutineScope) =
+                HenshinControlsViewModel(
+                    scope,
+                    henshinControlsRepository,
+                    currentTilesInteractor,
+                    brightnessSliderViewModelFactory,
+                    audioStreamSliderViewModelFactory,
+                    mediaViewModelFactory,
+                    editModeViewModel,
+                    notificationShadeWindowController,
+                )
+        }
+    }

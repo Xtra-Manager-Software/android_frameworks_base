@@ -5,6 +5,7 @@
 
 package com.android.systemui.henshin.volume
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -12,6 +13,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,11 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.haptics.slider.SliderHapticFeedbackFilter
 import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.volume.dialog.sliders.domain.model.VolumeDialogSliderType
-import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSliderStateModel
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSliderViewModel
 import com.android.systemui.volume.haptics.ui.VolumeHapticsConfigsProvider
 import kotlin.math.abs
@@ -33,19 +35,40 @@ import kotlin.math.exp
 import kotlin.math.sign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The level of one sound, as it is drawn and dragged. */
+/** What a track shows. */
+@Immutable
+data class HenshinLevel(
+    val value: Float,
+    val range: ClosedFloatingPointRange<Float>,
+    val isDisabled: Boolean,
+    val label: String,
+    val icon: Icon?,
+)
+
+/** What a track changes. */
+interface HenshinLevelTarget {
+    fun onStart() {}
+
+    fun onChange(value: Float)
+
+    /** The finger left the track at [value]. */
+    fun onFinish(value: Float) {}
+}
+
+/** The level of a sound or of the screen, as it is drawn and dragged. */
 @Stable
 class HenshinTrack(
-    private val viewModel: VolumeDialogSliderViewModel,
+    private val changes: HenshinLevelTarget,
     private val scope: CoroutineScope,
     private val maxStretch: Float,
 ) {
     val interactions = MutableInteractionSource()
     var haptics: SliderHapticsViewModel? = null
 
-    var model by mutableStateOf<VolumeDialogSliderStateModel?>(null)
+    var model by mutableStateOf<HenshinLevel?>(null)
     /** From 0 to 1. */
     var level by mutableFloatStateOf(-1f)
         private set
@@ -63,13 +86,14 @@ class HenshinTrack(
     private var start = 0f
     private var press: DragInteraction.Start? = null
     private var bounce: Job? = null
+    private var releasedAt = 0L
 
     val target: Float
         get() {
             val model = model ?: return 0f
-            val range = model.valueRange.endInclusive - model.valueRange.start
+            val range = model.range.endInclusive - model.range.start
             return if (range <= 0f) 0f
-            else ((model.value - model.valueRange.start) / range).coerceIn(0f, 1f)
+            else ((model.value - model.range.start) / range).coerceIn(0f, 1f)
         }
 
     suspend fun follow() {
@@ -78,9 +102,11 @@ class HenshinTrack(
             level = target
             return
         }
+        // The new value comes back a little later than it was set.
+        if (SystemClock.uptimeMillis() - releasedAt < SETTLE_MS) delay(SETTLE_MS)
         animate(level, target, animationSpec = LEVEL) { value, _ ->
             level = value.coerceIn(0f, 1f)
-            haptics?.onValueChange(toVolume(level))
+            haptics?.onValueChange(toValue(level))
         }
     }
 
@@ -89,7 +115,7 @@ class HenshinTrack(
         bounce?.cancel()
         isHeld = true
         start = level.coerceAtLeast(0f)
-        viewModel.onSliderDragStarted()
+        changes.onStart()
         press = DragInteraction.Start().also { interactions.tryEmit(it) }
     }
 
@@ -105,8 +131,8 @@ class HenshinTrack(
     fun release() {
         if (!isHeld) return
         isHeld = false
-        viewModel.onSliderDragFinished()
-        viewModel.onSliderChangeFinished(toVolume(level))
+        releasedAt = SystemClock.uptimeMillis()
+        changes.onFinish(toValue(level))
         haptics?.onValueChangeEnded()
         press?.let { interactions.tryEmit(DragInteraction.Stop(it)) }
         press = null
@@ -115,12 +141,12 @@ class HenshinTrack(
 
     /** One tap on the track or one step of an accessibility service. */
     fun moveTo(value: Float) {
-        if (!isDisabled) viewModel.setStreamVolume(toVolume(value.coerceIn(0f, 1f)), true)
+        if (!isDisabled) change(toValue(value.coerceIn(0f, 1f)))
     }
 
-    fun moveToVolume(volume: Float) {
-        val range = model?.valueRange ?: return
-        if (!isDisabled) viewModel.setStreamVolume(volume.coerceIn(range), true)
+    fun moveToValue(value: Float) {
+        val range = model?.range ?: return
+        if (!isDisabled) change(value.coerceIn(range))
     }
 
     /** A volume key, which cannot go any further. */
@@ -141,17 +167,24 @@ class HenshinTrack(
     private fun set(value: Float) {
         if (value == level) return
         level = value
-        val volume = toVolume(value)
-        haptics?.onValueChange(volume)
-        viewModel.setStreamVolume(volume, true)
+        val changed = toValue(value)
+        haptics?.onValueChange(changed)
+        changes.onChange(changed)
     }
 
-    private fun toVolume(value: Float): Float {
-        val range = model?.valueRange ?: return 0f
+    private fun change(value: Float) {
+        changes.onStart()
+        changes.onChange(value)
+        changes.onFinish(value)
+    }
+
+    private fun toValue(value: Float): Float {
+        val range = model?.range ?: return 0f
         return range.start + value * (range.endInclusive - range.start)
     }
 
     private companion object {
+        const val SETTLE_MS = 250L
         val LEVEL = spring<Float>(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium, .001f)
         val PUSH = spring<Float>(Spring.DampingRatioNoBouncy, 2400f, .5f)
         val BOUNCE = spring<Float>(.42f, 420f, .2f)
@@ -160,24 +193,22 @@ class HenshinTrack(
 
 @Composable
 fun rememberHenshinTrack(
-    viewModel: HenshinVolumeViewModel,
-    type: VolumeDialogSliderType,
+    key: Any,
+    level: HenshinLevel?,
+    target: HenshinLevelTarget,
+    hapticsFactory: SliderHapticsViewModel.Factory,
     maxStretch: Float,
 ): HenshinTrack {
     val scope = rememberCoroutineScope()
-    val track =
-        remember(viewModel, type, maxStretch) {
-            HenshinTrack(viewModel.slider(type), scope, maxStretch)
-        }
-    val model by viewModel.slider(type).state.collectAsStateWithLifecycle(null)
-    track.model = model
-    val range = model?.valueRange
+    val track = remember(key, maxStretch) { HenshinTrack(target, scope, maxStretch) }
+    track.model = level
+    val range = level?.range
     if (range != null) {
         track.haptics =
             rememberViewModel(traceName = "HenshinTrack#haptics", key = track to range) {
                 val configs =
                     VolumeHapticsConfigsProvider.continuousConfigs(SliderHapticFeedbackFilter())
-                viewModel.haptics.create(
+                hapticsFactory.create(
                     track.interactions,
                     range,
                     Orientation.Vertical,
@@ -186,6 +217,37 @@ fun rememberHenshinTrack(
                 )
             }
     }
-    LaunchedEffect(track, track.target, track.isHeld, model == null) { track.follow() }
+    LaunchedEffect(track, track.target, track.isHeld, level == null) { track.follow() }
     return track
+}
+
+/** The track of one sound in the volume dialog. */
+@Composable
+fun rememberHenshinTrack(
+    viewModel: HenshinVolumeViewModel,
+    type: VolumeDialogSliderType,
+    maxStretch: Float,
+): HenshinTrack {
+    val slider = viewModel.slider(type)
+    val state by slider.state.collectAsStateWithLifecycle(null)
+    val target = remember(slider) { VolumeLevelTarget(slider) }
+    return rememberHenshinTrack(
+        target,
+        state?.let { HenshinLevel(it.value, it.valueRange, it.isDisabled, it.label, it.icon) },
+        target,
+        viewModel.haptics,
+        maxStretch,
+    )
+}
+
+private class VolumeLevelTarget(private val slider: VolumeDialogSliderViewModel) :
+    HenshinLevelTarget {
+    override fun onStart() = slider.onSliderDragStarted()
+
+    override fun onChange(value: Float) = slider.setStreamVolume(value, true)
+
+    override fun onFinish(value: Float) {
+        slider.onSliderDragFinished()
+        slider.onSliderChangeFinished(value)
+    }
 }
