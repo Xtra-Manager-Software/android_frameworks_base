@@ -70,6 +70,7 @@ import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinPlayer
 import com.android.systemui.henshin.shade.pullPlayer
 import com.android.systemui.henshin.shade.rememberPanelPull
+import com.android.systemui.henshin.shade.rememberPlayerAlpha
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
@@ -144,6 +145,7 @@ internal fun ContentScope.HenshinSingleShade(
     // The keyboard needs the room while a notification is answered.
     val hasDock = !notifications.isReplying
 
+    val playerAlpha = rememberPlayerAlpha()
     val player =
         @Composable { modifier: Modifier ->
             if (isOpen && viewModel.isQsEnabled && viewModel.showMedia) {
@@ -151,7 +153,7 @@ internal fun ContentScope.HenshinSingleShade(
                     viewModel.mediaViewModelFactory,
                     glass,
                     viewModel::onMediaSwipeToDismiss,
-                    modifier.padding(horizontal = side).pullPlayer(pull, at = .5f),
+                    modifier.padding(horizontal = side).pullPlayer(pull, at = .5f, playerAlpha),
                 )
             }
         }

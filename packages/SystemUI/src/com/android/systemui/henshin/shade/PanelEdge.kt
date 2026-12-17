@@ -53,10 +53,11 @@ fun Modifier.fadeAtTop(edge: () -> Float = { 0f }, hidden: Density.() -> Float):
  * the time above them alone.
  *
  * @param at where the player is in the panel, see [PanelPull.part].
+ * @param visible how much is left of it while something else takes its place.
  */
-fun Modifier.pullPlayer(pull: () -> Float, at: Float): Modifier =
+fun Modifier.pullPlayer(pull: () -> Float, at: Float, visible: () -> Float = { 1f }): Modifier =
     fadeAtTop { (1f - pull()) * PanelPull.CARDS.toPx() }
         .graphicsLayer {
-            alpha = PanelPull.part(pull(), at).coerceIn(0f, 1f)
+            alpha = PanelPull.part(pull(), at).coerceIn(0f, 1f) * visible()
             translationY = (pull() - 1f) * PanelPull.CARDS.toPx()
         }

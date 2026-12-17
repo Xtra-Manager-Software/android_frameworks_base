@@ -99,3 +99,22 @@ fun ContentScope.rememberPanelPull(content: ContentKey): () -> Float =
             if (isPull) (state as TransitionState.Transition).progressTo(content) else 1f
         }
     }
+
+/** How much is to be seen of the player before the second pull, see [PanelPull.AWAY]. */
+@Composable
+fun ContentScope.rememberPlayerAlpha(): () -> Float =
+    remember(layoutState) {
+        {
+            val state = layoutState.transitionState
+            val isSecond =
+                state is TransitionState.Transition &&
+                    state.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
+            val away =
+                if (isSecond) {
+                    (state as TransitionState.Transition).progressTo(Scenes.QuickSettings)
+                } else {
+                    0f
+                }
+            (1f - away / PanelPull.AWAY).coerceIn(0f, 1f)
+        }
+    }
