@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,8 +100,12 @@ fun HenshinDock(
         HistoryButton(viewModel, glass)
         AnimatedVisibility(
             viewModel.canClear,
-            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.CenterHorizontally),
-            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.CenterHorizontally),
+            enter =
+                fadeIn() +
+                    expandHorizontally(expandFrom = Alignment.CenterHorizontally, clip = false),
+            exit =
+                fadeOut() +
+                    shrinkHorizontally(shrinkTowards = Alignment.CenterHorizontally, clip = false),
         ) {
             ClearButton(glass, onClear)
         }
@@ -184,7 +189,7 @@ fun HenshinEmpty(text: String, glass: HenshinGlass, modifier: Modifier = Modifie
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.padding(horizontal = 40.dp),
     ) {
-        Canvas(Modifier.size(132.dp, 44.dp)) {
+        Canvas(Modifier.size(132.dp, 44.dp).clipToBounds()) {
             val radius = size.width * .95f
             val middle = Offset(size.width / 2, radius + 6.dp.toPx())
             val sides = listOf(Color.Transparent, glass.bright, Color.Transparent)
