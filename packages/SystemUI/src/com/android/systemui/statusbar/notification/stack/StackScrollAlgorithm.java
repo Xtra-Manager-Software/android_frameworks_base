@@ -1038,8 +1038,18 @@ public class StackScrollAlgorithm {
                         }
                         if (isTopEntry && row.isAboveShelf()) {
                             float headsUpBottom = mHeadsUpAnimator.getHeadsUpAppearHeightBottom();
+                            float headsUpTop = headsUpTranslation;
+                            if (HenshinCards.isOn() && !ambientState.isOnKeyguard()) {
+                                // In the open panel it has its place in the list, below the player.
+                                // Android would keep it above that until the heads up is over.
+                                final float way = ambientState.getExpansionFraction()
+                                        * (1f - ambientState.getQsExpansionFraction())
+                                        * Math.max(0f, childState.getYTranslation() - headsUpTop);
+                                headsUpTop += way;
+                                headsUpBottom += way;
+                            }
                             clampHunToMaxTranslation(
-                                    /* headsUpTop =  */ headsUpTranslation,
+                                    /* headsUpTop =  */ headsUpTop,
                                     /* headsUpBottom =  */ headsUpBottom,
                                     /* viewState = */ childState
                             );
