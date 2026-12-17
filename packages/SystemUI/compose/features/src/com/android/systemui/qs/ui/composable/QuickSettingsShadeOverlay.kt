@@ -95,7 +95,9 @@ import com.android.systemui.henshin.controls.HenshinControlsEditor
 import com.android.systemui.henshin.controls.HenshinControlsRepository
 import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.henshinPanelColor
+import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
+import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
@@ -203,6 +205,10 @@ constructor(
 
         LaunchedEffectWithLifecycle(key1 = Unit) { contentViewModel.detectShadeModeChanges() }
 
+        // Here, so that the picture of the screen is there as early as possible.
+        val henshinGlass =
+            rememberPanelGlass(henshinControls, contentViewModel.isTransparencyEnabled)
+
         Box(
             modifier =
                 modifier
@@ -217,6 +223,7 @@ constructor(
                 enableTransparency = contentViewModel.isTransparencyEnabled,
                 panelColor =
                     henshinPanelColor(henshinControls, contentViewModel.isTransparencyEnabled),
+                scrimColor = henshinScrimColor(henshinControls),
                 fillsWidth =
                     isWideHenshin(henshinControls) &&
                         !quickSettingsContainerViewModel.editModeViewModel.isEditing
@@ -251,6 +258,7 @@ constructor(
                     containerViewModel = quickSettingsContainerViewModel,
                     henshinControls = henshinControls,
                     henshinControlsFactory = henshinControlsFactory,
+                    henshinGlass = henshinGlass,
                 )
             }
             SnoozableHeadsUpNotificationPlaceholder(
@@ -297,6 +305,7 @@ private fun ContentScope.QuickSettingsContainer(
     containerViewModel: QuickSettingsContainerViewModel,
     henshinControls: HenshinControlsRepository,
     henshinControlsFactory: HenshinControlsViewModel.Factory,
+    henshinGlass: HenshinGlass,
     modifier: Modifier = Modifier,
 ) {
     val isEditing by containerViewModel.editModeViewModel.isEditing.collectAsStateWithLifecycle()
@@ -348,7 +357,7 @@ private fun ContentScope.QuickSettingsContainer(
                         rememberViewModel("QuickSettingsContainer.editor", key = scope) {
                             henshinControlsFactory.create(scope)
                         },
-                        rememberPanelGlass(henshinControls, contentViewModel.isTransparencyEnabled),
+                        henshinGlass,
                         modifier
                             .fillMaxWidth()
                             .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
@@ -385,6 +394,7 @@ private fun ContentScope.QuickSettingsContainer(
                     audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
                     henshinControls = henshinControls,
                     henshinControlsFactory = henshinControlsFactory,
+                    henshinGlass = henshinGlass,
                     modifier = modifier.sysuiResTag("quick_settings_panel"),
                 )
             }
@@ -403,6 +413,7 @@ private fun ContentScope.QuickSettingsLayout(
     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
     henshinControls: HenshinControlsRepository,
     henshinControlsFactory: HenshinControlsViewModel.Factory,
+    henshinGlass: HenshinGlass,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -450,7 +461,7 @@ private fun ContentScope.QuickSettingsLayout(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 HenshinControls(
                     controls,
-                    rememberPanelGlass(henshinControls, isTransparencyEnabled),
+                    henshinGlass,
                     isListening = { true },
                     isWide = isWideHenshin(henshinControls),
                 )

@@ -87,6 +87,8 @@ import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.Icon
+import com.android.systemui.henshin.glass.HenshinScreen
+import com.android.systemui.henshin.glass.rememberHenshinScreen
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.henshin.volume.HenshinLevel
 import com.android.systemui.henshin.volume.HenshinLevelTarget
@@ -110,6 +112,10 @@ import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.res.R
 import com.android.systemui.shade.ui.composable.OverlayShade
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -119,29 +125,67 @@ internal val GAP = 12.dp
 /** More space between the two halves of a wide grid. */
 private val MIDDLE = 24.dp
 internal val BLOCK_CORNER = 26.dp
+private val BLOCK_SHAPE = RoundedCornerShape(BLOCK_CORNER)
+private val NIGHT_EDGE = Highlight(width = 1.dp, alpha = .8f)
+private val DAY_EDGE = Highlight(width = 1.dp)
+private val DAY_SHADOW = Shadow(radius = 14.dp, color = Color(0xFF0B1220).copy(alpha = .10f))
 private val SUN_BRIGHT = Color(0xFFFFC65C)
 private val SUN_DEEP = Color(0xFFE98A1F)
 
-/** The colors of a panel of HenshinOS. The screen behind it is already blurred. */
+/** The colors of a panel of HenshinOS, whose blocks are of glass if the screen can be blurred. */
 @Composable
 fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean): HenshinGlass {
     val intensity by repository.glassIntensity.collectAsStateWithLifecycle()
+    val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
     val isNight = isSystemInDarkTheme()
-    return remember(intensity, isNight, isBlurred) {
-        HenshinGlass.of(isNight, isBlurred, intensity)
+    val screen =
+        rememberHenshinScreen(
+            repository.screenCapture,
+            isWanted = isHenshin && isBlurred,
+            HenshinGlass.frost(intensity),
+        )
+    return remember(intensity, isNight, isBlurred, screen) {
+        HenshinGlass.of(isNight, isBlurred, intensity, screen)
     }
 }
 
-/** Both panels have the same color, because they slide past each other. */
+/**
+ * The sheet of both panels, which slide past each other. Over a blur there is none, so that the
+ * screen is seen through the glass.
+ */
 @Composable
 fun henshinPanelColor(repository: HenshinControlsRepository, isBlurred: Boolean): Color {
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
-    return if (isHenshin) rememberPanelGlass(repository, isBlurred).tint
-    else OverlayShade.Colors.panelBackground(isBlurred)
+    if (!isHenshin) return OverlayShade.Colors.panelBackground(isBlurred)
+    val isNight = isSystemInDarkTheme()
+    return if (isBlurred) Color.Transparent
+    else remember(isNight) { HenshinGlass.of(isNight, false, HenshinGlass.DEFAULT_INTENSITY).tint }
+}
+
+/** The shade over the whole screen while a panel is open. */
+@Composable
+fun henshinScrimColor(repository: HenshinControlsRepository): Color {
+    val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
+    val intensity by repository.glassIntensity.collectAsStateWithLifecycle()
+    return if (isHenshin) HenshinGlass.veil(isSystemInDarkTheme(), intensity)
+    else OverlayShade.Colors.ScrimBackground
 }
 
 /** The ground of one block. */
-internal fun Modifier.block(glass: HenshinGlass, color: () -> Color = { glass.block }) =
+internal fun Modifier.block(glass: HenshinGlass, color: () -> Color = { glass.block }): Modifier =
+    if (glass.screen != null) glassBlock(glass, glass.screen, color) else plainBlock(glass, color)
+
+private fun Modifier.glassBlock(glass: HenshinGlass, screen: HenshinScreen, color: () -> Color) =
+    drawBackdrop(
+        backdrop = screen,
+        shape = { BLOCK_SHAPE },
+        effects = { lens(16.dp.toPx(), 32.dp.toPx()) },
+        highlight = { if (glass.isNight) NIGHT_EDGE else DAY_EDGE },
+        shadow = { if (glass.isNight) null else DAY_SHADOW },
+        onDrawSurface = { drawRect(color()) },
+    )
+
+private fun Modifier.plainBlock(glass: HenshinGlass, color: () -> Color) =
     drawBehind {
             val radius = CornerRadius(BLOCK_CORNER.toPx())
             val line = 1.dp.toPx()

@@ -48,6 +48,7 @@ import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.henshin.controls.HenshinControlsRepository
 import com.android.systemui.henshin.controls.henshinPanelColor
+import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -141,6 +142,7 @@ constructor(
             enableTransparency = viewModel.isTransparencyEnabled,
             modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
             panelColor = henshinPanelColor(henshinControls, viewModel.isTransparencyEnabled),
+            scrimColor = henshinScrimColor(henshinControls),
             onScrimClicked = viewModel::onScrimClicked,
             onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
             header = {

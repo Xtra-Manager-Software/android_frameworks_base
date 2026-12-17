@@ -29,7 +29,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.henshin.glass.HenshinScreen
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -50,12 +52,29 @@ class HenshinGlass(
     val deep: Color,
     val shadow: Color,
     val isNight: Boolean,
+    /** What the blocks of a panel bend, if they are of glass. */
+    val screen: HenshinScreen? = null,
 ) {
     companion object {
         const val DEFAULT_INTENSITY = 50
         val BLUR = 28.dp
 
-        fun of(isNight: Boolean, isBlurred: Boolean, intensity: Int): HenshinGlass {
+        /** How much the glass of a panel blurs: from nearly clear to frosted. */
+        fun frost(intensity: Int): Dp =
+            if (intensity < DEFAULT_INTENSITY) lerp(5.dp, 14.dp, intensity / 50f)
+            else lerp(14.dp, 30.dp, (intensity - DEFAULT_INTENSITY) / 50f)
+
+        /** The shade over the screen, on which the glass of a panel lies. */
+        fun veil(isNight: Boolean, intensity: Int): Color =
+            if (isNight) Color(0xFF090C12).copy(alpha = .50f + .16f * intensity / 100)
+            else Color(0xFFF1F5FB).copy(alpha = .54f + .20f * intensity / 100)
+
+        fun of(
+            isNight: Boolean,
+            isBlurred: Boolean,
+            intensity: Int,
+            screen: HenshinScreen? = null,
+        ): HenshinGlass {
             // Without a blur the things behind would make it hard to read.
             fun alpha(original: Float, clear: Float, opaque: Float): Float {
                 if (!isBlurred) return .96f
@@ -70,13 +89,16 @@ class HenshinGlass(
                     ink = Color(0xFFF2F4F8),
                     soft = Color(0xFFB4BCCB),
                     well = Color.White.copy(alpha = .10f),
-                    block = Color.White.copy(alpha = .11f),
+                    block =
+                        if (screen != null) Color(0xFF2B3342).copy(alpha = alpha(.34f, .10f, .84f))
+                        else Color.White.copy(alpha = .11f),
                     blockRim = Color.White.copy(alpha = .16f),
                     accent = Color(0xFF2F7BE6),
                     bright = Color(0xFF63ACFF),
                     deep = Color(0xFF1D4FA6),
                     shadow = Color.Black.copy(alpha = .38f),
                     isNight = true,
+                    screen = screen,
                 )
             else
                 HenshinGlass(
@@ -86,13 +108,16 @@ class HenshinGlass(
                     ink = Color(0xFF0B1220),
                     soft = Color(0xFF465066),
                     well = Color(0xFF0B1220).copy(alpha = .09f),
-                    block = Color.White.copy(alpha = .58f),
+                    block =
+                        if (screen != null) Color.White.copy(alpha = alpha(.40f, .12f, .86f))
+                        else Color.White.copy(alpha = .58f),
                     blockRim = Color.White.copy(alpha = .80f),
                     accent = Color(0xFF1763CF),
                     bright = Color(0xFF4C98F7),
                     deep = Color(0xFF1763CF),
                     shadow = Color(0xFF0B1220).copy(alpha = .20f),
                     isNight = false,
+                    screen = screen,
                 )
         }
     }

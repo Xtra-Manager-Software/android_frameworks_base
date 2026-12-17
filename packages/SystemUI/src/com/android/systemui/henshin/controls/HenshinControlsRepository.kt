@@ -11,6 +11,7 @@ import androidx.core.content.edit
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.henshin.glass.HenshinScreenCapture
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.settings.UserFileManager
 import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
@@ -42,6 +43,7 @@ constructor(
     settings: SecureSettingsRepository,
     private val files: UserFileManager,
     private val users: UserRepository,
+    val screenCapture: HenshinScreenCapture,
 ) {
     /** Settings writes it. The other style is that of Android. */
     val isHenshin: StateFlow<Boolean> =

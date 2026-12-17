@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,12 +39,12 @@ fun ContentScope.OverlayScrim(
     showBackgroundColor: Boolean,
     onClicked: () -> Unit,
     modifier: Modifier = Modifier,
+    scrimBackgroundColor: Color = OverlayShade.Colors.ScrimBackground,
 ) {
     val closeOverlayActionLabel = stringResource(R.string.accessibility_close_overlay_action)
     val closeOverlayBoundingBoxDescription =
         stringResource(R.string.accessibility_close_overlay_box_description)
 
-    val scrimBackgroundColor = OverlayShade.Colors.ScrimBackground
     Spacer(
         modifier =
             modifier

@@ -73,6 +73,7 @@ fun ContentScope.OverlayShade(
     onScrimClicked: () -> Unit,
     modifier: Modifier = Modifier,
     panelColor: Color = Colors.panelBackground(enableTransparency),
+    scrimColor: Color = Colors.ScrimBackground,
     fillsWidth: Boolean = false,
     onBackgroundPlaced: (bounds: Rect, topCornerRadius: Float, bottomCornerRadius: Float) -> Unit =
         { _, _, _ ->
@@ -91,7 +92,11 @@ fun ContentScope.OverlayShade(
         }
 
     Box(modifier) {
-        OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
+        OverlayScrim(
+            showBackgroundColor = enableTransparency,
+            onClicked = onScrimClicked,
+            scrimBackgroundColor = scrimColor,
+        )
 
         Box(
             modifier =
