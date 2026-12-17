@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -178,8 +179,7 @@ private fun EditGrid(
     // While a finger moves something, the grid already shows how it would be.
     var preview by remember { mutableStateOf<ControlsLayout?>(null) }
     var held by remember { mutableStateOf<HeldBlock?>(null) }
-    var column by remember { mutableStateOf(1f) }
-    val row = with(density) { UNIT.toPx() }
+    var unit by remember { mutableStateOf(1f) }
     val shown = preview ?: layout
 
     TileListener(shown.blocks.mapNotNull { viewModel.tile(it.id) } + viewModel.links) { true }
@@ -202,21 +202,12 @@ private fun EditGrid(
         // The corners of the blocks at the edge are where the back gesture starts.
         Modifier.systemGestureExclusion()
             .onSizeChanged {
-                column = (it.width + with(density) { GAP.toPx() }) / ControlsLayout.COLUMNS
+                unit = (it.width + with(density) { GAP.toPx() }) / ControlsLayout.COLUMNS
             }
             .drawBehind {
-                // A dot in every empty cell.
-                val cell = ControlsLayout.CELL
-                for (y in 0 until shown.rows step cell) for (x in
-                    0 until ControlsLayout.COLUMNS step cell) {
-                    val empties = ControlBlock("", x, y, ControlSize(cell, cell))
-                    if (shown.blocks.any { it.overlaps(empties) }) continue
-                    val middle =
-                        Offset(
-                            x * column + (cell * column - GAP.toPx()) / 2,
-                            y * row + (cell * row - GAP.toPx()) / 2,
-                        )
-                    drawCircle(empty, 3.dp.toPx(), middle)
+                val half = (ControlsLayout.CELL * unit - GAP.toPx()) / 2
+                for ((x, y) in shown.empties) {
+                    drawCircle(empty, 3.dp.toPx(), Offset(x * unit + half, y * unit + half))
                 }
             },
         held,
@@ -293,8 +284,8 @@ private fun EditGrid(
                         ) { change, by ->
                             change.consume()
                             way += by
-                            val x = start.x + way.x / column
-                            val y = start.y + way.y / row
+                            val x = start.x + way.x / unit
+                            val y = start.y + way.y / unit
                             held = HeldBlock(start.id, x, y)
                             val (left, top) = now.snapped(start.id, x, y)
                             show(now.moved(start.id, left, top))
@@ -305,9 +296,13 @@ private fun EditGrid(
                 Badge(glass, remove, Modifier.align(Alignment.TopStart)) {
                     viewModel.remove(block.id)
                 }
+            // The name of a small tile is below its corner.
+            val hasName =
+                block.id !in ControlsLayout.SPECIAL && block.size.height > ControlsLayout.CELL
+            val below = if (hasName) with(density) { unit.toDp() } else 0.dp
             Handle(
                 glass,
-                Modifier.align(Alignment.BottomEnd).pointerInput(block.id) {
+                Modifier.align(Alignment.BottomEnd).offset(y = -below).pointerInput(block.id) {
                     var start = block
                     var way = Offset.Zero
                     detectDragGestures(
@@ -320,8 +315,8 @@ private fun EditGrid(
                     ) { change, by ->
                         change.consume()
                         way += by
-                        val width = start.size.width + way.x / column
-                        val height = start.size.height + way.y / row
+                        val width = start.size.width + way.x / unit
+                        val height = start.size.height + way.y / unit
                         val size = sizes.minBy { abs(it.width - width) + abs(it.height - height) }
                         show(now.resized(start.id, size))
                     }
@@ -462,12 +457,11 @@ private fun Choices(viewModel: HenshinControlsViewModel, glass: HenshinGlass) {
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth().height(60.dp).block(glass),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).block(glass),
                     ) {
                         choice.icon()
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Line(choice.name, glass.ink, 11.sp)
+                    TileName(choice.name, glass.ink)
                 }
             }
             repeat(perLine - line.size) { Spacer(Modifier.weight(1f)) }
@@ -493,12 +487,7 @@ private fun SearchField(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier.fillMaxWidth()
-                .height(46.dp)
-                .clip(glass.shape)
-                .background(glass.block)
-                .padding(horizontal = 14.dp),
+        modifier = Modifier.fillMaxWidth().height(46.dp).block(glass).padding(horizontal = 14.dp),
     ) {
         Icon(
             painterResource(R.drawable.ic_shortcutlist_search),
@@ -542,8 +531,7 @@ private fun TextButton(
         modifier =
             modifier
                 .height(if (icon == null) 38.dp else BUTTON)
-                .clip(glass.shape)
-                .background(if (isFilled) glass.accent else glass.block)
+                .block(glass) { if (isFilled) glass.accent else glass.block }
                 .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp),
     ) {

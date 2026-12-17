@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,9 +40,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -72,8 +76,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -122,10 +128,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-internal val GAP = 12.dp
-/** From one unit of the grid to the next. A tile is 74 dp high. */
-internal val UNIT = (74.dp + GAP) / ControlsLayout.CELL
-/** More space between the two halves of a wide grid. */
+internal val GAP = 16.dp
+/** From the edge of the screen to the blocks, of which four are as wide as high this way. */
+val HENSHIN_SIDE = 32.dp
+/** From one unit of a wide grid to the next. A button is 70 dp large. */
+private val WIDE_UNIT = (70.dp + GAP) / ControlsLayout.CELL
+/** The least space between the two parts of a wide grid. */
 private val MIDDLE = 24.dp
 private val NIGHT_EDGE = Highlight(width = 1.dp, alpha = .8f)
 private val DAY_EDGE = Highlight(width = 1.dp)
@@ -205,6 +213,13 @@ private fun Modifier.plainBlock(glass: HenshinGlass, color: () -> Color) =
 /** A block under the finger, at a place between the cells. */
 internal data class HeldBlock(val id: String, val x: Float, val y: Float)
 
+/** From one unit of the grid to the next, in both directions, so that buttons are circles. */
+private fun Density.unitOf(layout: ControlsLayout, width: Int): Float {
+    val most = width + GAP.toPx()
+    if (layout.columns == ControlsLayout.COLUMNS) return most / layout.columns
+    return minOf(WIDE_UNIT.toPx(), (most - MIDDLE.toPx()) / layout.columns)
+}
+
 /** Places every block at its cells. Blocks glide when the layout changes. */
 @Composable
 internal fun ControlGrid(
@@ -218,7 +233,8 @@ internal fun ControlGrid(
         contentAlignment = AbsoluteAlignment.TopLeft,
         modifier =
             modifier.fillMaxWidth().layout { measurable, constraints ->
-                val height = (rows * UNIT.toPx() - GAP.toPx()).roundToInt().coerceAtLeast(0)
+                val unit = unitOf(layout, constraints.maxWidth)
+                val height = (rows * unit - GAP.toPx()).roundToInt().coerceAtLeast(0)
                 val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
                 layout(placeable.width, height) { placeable.place(0, 0) }
             },
@@ -238,22 +254,23 @@ internal fun ControlGrid(
                             measurable,
                             constraints ->
                             val gap = GAP.toPx()
-                            val half = ControlsLayout.COLUMNS
-                            val middle = if (layout.columns > half) MIDDLE.toPx() else 0f
-                            val column = (constraints.maxWidth + gap - middle) / layout.columns
-                            val aside = middle * (x - half + 1).coerceIn(0f, 1f)
-                            val row = UNIT.toPx()
+                            val unit = unitOf(layout, constraints.maxWidth)
+                            // What is left of the width lies between the two parts.
+                            val left = layout.columns - ControlsLayout.COLUMNS
+                            val middle = constraints.maxWidth + gap - layout.columns * unit
+                            val aside =
+                                if (left > 0) middle * (x - left + 1).coerceIn(0f, 1f) else 0f
                             val placeable =
                                 measurable.measure(
                                     Constraints.fixed(
-                                        (width * column - gap).roundToInt().coerceAtLeast(0),
-                                        (height * row - gap).roundToInt().coerceAtLeast(0),
+                                        (width * unit - gap).roundToInt().coerceAtLeast(0),
+                                        (height * unit - gap).roundToInt().coerceAtLeast(0),
                                     )
                                 )
                             layout(placeable.width, placeable.height) {
                                 placeable.place(
-                                    (x * column + aside).roundToInt(),
-                                    (y * row).roundToInt(),
+                                    (x * unit + aside).roundToInt(),
+                                    (y * unit).roundToInt(),
                                 )
                             }
                         },
@@ -276,13 +293,25 @@ fun HenshinControls(
     isWide: Boolean = false,
 ) {
     val narrow = viewModel.layout
-    val layout = remember(narrow, isWide) { if (isWide) narrow.wide() else narrow }
+    var left by remember { mutableIntStateOf(ControlsLayout.COLUMNS) }
+    val layout = remember(narrow, isWide, left) { if (isWide) narrow.wide(left) else narrow }
+    val density = LocalDensity.current
     val hasLinks = layout[ControlsLayout.LINKS] != null
     val shown =
         layout.blocks.mapNotNull { viewModel.tile(it.id) } +
             if (hasLinks) viewModel.links else emptyList()
     TileListener(shown, isListening)
-    ControlGrid(layout, modifier) { block -> ControlContent(viewModel, block, glass) }
+    ControlGrid(
+        layout,
+        modifier.onSizeChanged {
+            // The cards get all columns, which the tiles on the right do not need.
+            val units =
+                with(density) { (it.width + GAP.toPx() - MIDDLE.toPx()) / WIDE_UNIT.toPx() }.toInt()
+            left = (units - ControlsLayout.COLUMNS).coerceAtLeast(ControlsLayout.COLUMNS)
+        },
+    ) { block ->
+        ControlContent(viewModel, block, glass)
+    }
 }
 
 /** What a block shows, also while it is edited. */
@@ -553,6 +582,27 @@ private fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlas
     // A wide tile with two functions shows its state on the icon only.
     val isFilled = state.isOn && !(isWide && state.handlesToggleClick)
     val ground by animateColorAsState(if (isFilled) glass.accent else glass.block, label = "ground")
+    if (size.height > ControlsLayout.CELL) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TileButton(
+                tile,
+                state,
+                isSmall = true,
+                color = { ground },
+                corner = glass.corner,
+                Modifier.fillMaxWidth().aspectRatio(1f).block(glass) { ground },
+            ) {
+                SmallTileContent(
+                    iconProvider = { load(icon) },
+                    color = ink(state, isFilled, glass),
+                    modifier = Modifier.align(Alignment.Center),
+                    size = { 27.dp },
+                )
+            }
+            TileName(state.label, if (state.isOff) glass.soft else glass.ink)
+        }
+        return
+    }
     TileButton(
         tile,
         state,
@@ -579,6 +629,29 @@ private fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlas
             )
         }
     }
+}
+
+/** The name below a button. It may use a part of the gaps beside it. Huge text has one line. */
+@Composable
+internal fun TileName(name: String, color: Color) {
+    val lines = if (LocalDensity.current.fontScale > 1.35f) 1 else 2
+    Line(
+        name,
+        color,
+        11.sp,
+        FontWeight.Medium,
+        Modifier.padding(top = 4.dp)
+            .layout { measurable, constraints ->
+                val width = constraints.maxWidth + (GAP * .75f).roundToPx()
+                val placeable = measurable.measure(Constraints(maxWidth = width))
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.place((constraints.maxWidth - placeable.width) / 2, 0)
+                }
+            }
+            .clearAndSetSemantics {},
+        lines,
+        TextAlign.Center,
+    )
 }
 
 /** The icon of a tile in a circle, which can be tapped by itself if the tile has two functions. */
@@ -643,6 +716,7 @@ internal fun Line(
     weight: FontWeight = FontWeight.Normal,
     modifier: Modifier = Modifier,
     lines: Int = 1,
+    align: TextAlign = TextAlign.Unspecified,
 ) {
     BasicText(
         text,
@@ -650,8 +724,9 @@ internal fun Line(
         style =
             MaterialTheme.typography.labelLarge.copy(
                 fontSize = size,
-                lineHeight = size * 1.25f,
+                lineHeight = size * if (align == TextAlign.Center) 1.15f else 1.25f,
                 fontWeight = weight,
+                textAlign = align,
             ),
         color = { color },
         maxLines = lines,
@@ -760,6 +835,16 @@ private fun MediaBlock(
             viewModel.mediaFactory.create(context, MediaCarouselVisibility.WhenNotEmpty)
         }
     val card = if (media.isCarouselVisible) media.cards.getOrNull(media.currentIndex) else null
+    if (card == null && !isLow && size.width <= 2 * ControlsLayout.CELL) {
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxSize().block(glass).padding(16.dp),
+        ) {
+            Cover(null, glass, 50.dp)
+            Line(stringResource(R.string.henshin_media_idle), glass.soft, 14.sp, lines = 2)
+        }
+        return
+    }
     if (card == null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -802,8 +887,8 @@ private fun MediaBlock(
                     modifier = Modifier.fillMaxSize().padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val isTall = size.height > 2 * ControlsLayout.CELL
-                        Cover(card.background, glass, if (isTall) 96.dp else 50.dp)
+                        val isTall = size.height >= 3 * ControlsLayout.CELL
+                        Cover(card.background, glass, if (isTall) 96.dp else 44.dp)
                         if (isBroad) {
                             Spacer(Modifier.width(12.dp))
                             MediaText(card, glass, Modifier.weight(1f))

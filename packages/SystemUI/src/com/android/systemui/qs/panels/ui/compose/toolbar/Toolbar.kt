@@ -311,7 +311,7 @@ private fun ToolbarIcon(icon: Icon, modifier: Modifier = Modifier, tint: Color) 
 }
 
 @Composable
-private fun ToolbarTextFeedback(
+internal fun ToolbarTextFeedback(
     viewModelFactory: TextFeedbackContentViewModel.Factory,
     modifier: Modifier,
 ) {

@@ -48,6 +48,7 @@ class ControlsLayoutTest {
         assertEquals(0, pushed[MEDIA]?.y)
         assertEquals(3, pushed[LINKS]?.y)
         assertEquals(9, pushed["torch"]?.y)
+        assertEquals(9, pushed["saver"]?.y)
         check(moved)
         check(pushed)
     }
@@ -56,7 +57,7 @@ class ControlsLayoutTest {
     fun move_toABlockOfTheSameSize_changesPlaces() {
         val sliders = layout.moved(VOLUME, 0, 0)
         assertEquals(2, sliders[BRIGHTNESS]?.x)
-        assertEquals(9, sliders.rows - 3)
+        assertEquals(9, sliders.rows - 4)
         val tiles = layout.moved("torch", 6, 9)
         assertEquals(0, tiles["saver"]?.x)
         assertEquals(9, tiles["saver"]?.y)
@@ -154,7 +155,7 @@ class ControlsLayoutTest {
     @Test
     fun onlyTiles_areAsSmallAsATile() {
         for (id in ControlsLayout.SPECIAL) for (size in ControlsLayout.sizesOf(id)) {
-            assertTrue("$id $size", size.width * size.height > TILE.width * TILE.height)
+            assertTrue("$id $size", size.width * size.height > 3 * 3)
         }
     }
 
@@ -195,6 +196,115 @@ class ControlsLayoutTest {
     }
 
     @Test
+    fun lines_ofTiles_stayLines() {
+        // A slider that ends with the buttons does not lift the tile below it.
+        val long =
+            ControlsLayout(
+                    listOf(
+                        ControlBlock(BRIGHTNESS, 9, 0, ControlSize(3, 11)),
+                        ControlBlock("a", 0, 0, TILE),
+                        ControlBlock("b", 0, 4, TILE),
+                        ControlBlock("c", 0, 8, TILE),
+                    )
+                )
+                .withTiles(listOf("a", "b", "c", "d", "e", "f", "g", "h", "i", "j"), links)
+        assertEquals(setOf(0, 4, 8, 12), long.blocks.map { it.y }.toSet())
+        assertEquals(0, long["j"]?.x)
+        assertEquals(12, long["j"]?.y)
+
+        // A wide tile that becomes a small one with a name lowers all of the next line by one.
+        val wide =
+            ControlsLayout(
+                listOf(
+                    ControlBlock("w", 0, 0, ControlSize(6, 3)),
+                    ControlBlock("a", 0, 3, TILE),
+                    ControlBlock("b", 9, 3, TILE),
+                )
+            )
+        val small = wide.resized("w", TILE)
+        assertEquals(4, small["a"]?.y)
+        assertEquals(4, small["b"]?.y)
+        check(small)
+
+        // Only the tiles below a block that is put on their line go to the next one.
+        val line = ControlsLayout((0..3).map { ControlBlock("t$it", it * 3, 0, TILE) })
+        val pushed = line.withTiles(listOf("t0", "t1", "t2", "t3", "w"), links)
+        val put = pushed.resized("w", ControlSize(6, 3)).moved("w", 0, 0)
+        assertEquals(listOf(4, 4, 0, 0), (0..3).map { put["t$it"]?.y })
+        check(put)
+    }
+
+    @Test
+    fun names_makeRoom_inASavedLayout() {
+        fun old(id: String, x: Int, y: Int) = ControlBlock(id, x, y, ControlSize(3, 3))
+        val saved =
+            ControlsLayout(
+                listOf(
+                    ControlBlock(LINKS, 0, 0, ControlSize(6, 6)),
+                    ControlBlock(MEDIA, 6, 0, ControlSize(6, 6)),
+                    ControlBlock(BRIGHTNESS, 6, 6, ControlSize(3, 9)),
+                    ControlBlock(VOLUME, 9, 6, ControlSize(3, 9)),
+                    old("a", 0, 6),
+                    old("b", 3, 6),
+                    old("c", 0, 9),
+                    old("d", 0, 12),
+                    old("e", 0, 15),
+                    old("f", 9, 15),
+                    ControlBlock("g", 0, 18, ControlSize(6, 3)),
+                )
+            )
+        val new = saved.withNames()
+        assertEquals(ControlBlock(BRIGHTNESS, 6, 6, ControlSize(3, 11)), new[BRIGHTNESS])
+        assertEquals(saved[LINKS], new[LINKS])
+        assertEquals(listOf(6, 6, 10, 14, 18, 18), "abcdef".map { new["$it"]?.y })
+        assertEquals(ControlBlock("g", 0, 22, ControlSize(6, 3)), new["g"])
+        assertEquals(new, new.withNames())
+        check(new)
+    }
+
+    @Test
+    fun empties_areInLineWithTheTiles() {
+        val blocks =
+            listOf(
+                ControlBlock(BRIGHTNESS, 9, 0, ControlSize(3, 7)),
+                ControlBlock("a", 0, 0, TILE),
+                ControlBlock("b", 0, 4, TILE),
+                ControlBlock("c", 0, 8, TILE),
+            )
+        assertEquals(
+            listOf(3 to 0, 3 to 4, 3 to 8, 6 to 0, 6 to 4, 6 to 8, 9 to 8),
+            ControlsLayout(blocks).empties,
+        )
+    }
+
+    @Test
+    fun wide_fillsALargerLeftPart() {
+        val wide = layout.wide(16)
+        assertEquals(28, wide.columns)
+        assertEquals(ControlBlock(LINKS, 4, 0, ControlSize(12, 6)), wide[LINKS])
+        assertEquals(ControlBlock(MEDIA, 4, 6, ControlSize(12, 3)), wide[MEDIA])
+        assertEquals(ControlBlock("torch", 16, 0, ControlSize(3, 3)), wide["torch"])
+        val below =
+            ControlsLayout(
+                listOf(
+                    ControlBlock(LINKS, 0, 0, ControlSize(6, 6)),
+                    ControlBlock(MEDIA, 6, 0, ControlSize(6, 6)),
+                    ControlBlock(BRIGHTNESS, 6, 6, ControlSize(3, 11)),
+                    ControlBlock(VOLUME, 9, 6, ControlSize(3, 11)),
+                )
+            )
+        val low = below.wide(14)
+        assertEquals(9, low.rows)
+        assertEquals(ControlBlock(LINKS, 0, 0, ControlSize(10, 6)), low[LINKS])
+        assertEquals(ControlBlock(MEDIA, 0, 6, ControlSize(10, 3)), low[MEDIA])
+        assertEquals(12, low[VOLUME]?.x)
+        val squares = below.wide(16)
+        assertEquals(9, squares.rows)
+        assertEquals(ControlBlock(MEDIA, 6, 0, ControlSize(6, 9)), squares[MEDIA])
+        assertEquals(14, squares[VOLUME]?.x)
+    }
+
+    @Test
     fun wide_separatesLargeBlocksAndTiles() {
         val tiles = (1..12).map { "t$it" }
         val wide = ControlsLayout.START.withTiles(tiles, emptySet()).wide()
@@ -216,6 +326,6 @@ class ControlsLayoutTest {
     }
 
     private companion object {
-        val TILE = ControlSize(3, 3)
+        val TILE = ControlSize(3, 4)
     }
 }

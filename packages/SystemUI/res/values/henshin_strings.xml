@@ -11,7 +11,7 @@
     <!-- Accessibility action, which moves the volume to the other side. [CHAR LIMIT=NONE] -->
     <string name="henshin_volume_move_right">Move to the right</string>
     <!-- Shown in the control center, while no app plays anything. [CHAR LIMIT=30] -->
-    <string name="henshin_media_idle">Nothing is playing</string>
+    <string name="henshin_media_idle">No music</string>
     <!-- Buttons of the editor of the control center [CHAR LIMIT=14] -->
     <string name="henshin_edit_add">Add</string>
     <string name="henshin_edit_tidy">Tidy up</string>

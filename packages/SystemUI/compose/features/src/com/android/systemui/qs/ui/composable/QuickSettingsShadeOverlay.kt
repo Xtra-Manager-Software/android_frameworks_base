@@ -90,10 +90,12 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
+import com.android.systemui.henshin.controls.HENSHIN_SIDE
 import com.android.systemui.henshin.controls.HenshinControls
 import com.android.systemui.henshin.controls.HenshinControlsEditor
 import com.android.systemui.henshin.controls.HenshinControlsRepository
 import com.android.systemui.henshin.controls.HenshinControlsViewModel
+import com.android.systemui.henshin.controls.HenshinToolbar
 import com.android.systemui.henshin.controls.henshinPanelColor
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
@@ -284,6 +286,14 @@ private fun isWideHenshin(henshinControls: HenshinControlsRepository): Boolean {
         LocalConfiguration.current.screenHeightDp < 480
 }
 
+private val HENSHIN_TOOLBAR_GAP = 14.dp
+
+/** The blocks of HenshinOS stand more freely on a phone than the tiles of Android. */
+@Composable
+private fun sidePadding(isHenshin: Boolean): Dp =
+    if (isHenshin && LocalSceneContainerPreloadedResources.current.isFullWidthShade) HENSHIN_SIDE
+    else QuickSettingsShade.Dimensions.HorizontalPadding
+
 /** The possible states of the `ShadeBody`. */
 private sealed interface ShadeBodyState {
     data object Editing : ShadeBodyState
@@ -360,9 +370,7 @@ private fun ContentScope.QuickSettingsContainer(
                             henshinControlsFactory.create(scope)
                         },
                         henshinGlass,
-                        modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
+                        modifier.fillMaxWidth().padding(horizontal = sidePadding(isHenshin)),
                     )
                 } else {
                     EditMode(
@@ -421,7 +429,7 @@ private fun ContentScope.QuickSettingsLayout(
     val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
+        modifier = modifier.padding(horizontal = sidePadding(isHenshin)),
     ) {
         if (LocalSceneContainerPreloadedResources.current.isFullWidthShade) {
             QuickSettingsOverlayPrivacyChip(qsContainerViewModel.shadeHeaderViewModel)
@@ -446,16 +454,29 @@ private fun ContentScope.QuickSettingsLayout(
         val toolbarViewModel =
             rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
 
-        Toolbar(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .requiredHeight(QuickSettingsShade.Dimensions.ToolbarHeight)
-                    .sysuiResTag("quick_settings_toolbar"),
-            viewModel = toolbarViewModel,
-            isFullyVisible = { layoutState.isIdle(contentKey) },
-        )
+        val toolbarModifier =
+            Modifier.fillMaxWidth()
+                .requiredHeight(QuickSettingsShade.Dimensions.ToolbarHeight)
+                .sysuiResTag("quick_settings_toolbar")
+        if (isHenshin) {
+            HenshinToolbar(
+                toolbarViewModel,
+                henshinGlass,
+                isFullyVisible = { layoutState.isIdle(contentKey) },
+                toolbarModifier,
+            )
+        } else {
+            Toolbar(
+                modifier = toolbarModifier,
+                viewModel = toolbarViewModel,
+                isFullyVisible = { layoutState.isIdle(contentKey) },
+            )
+        }
 
-        VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
+        VerticalSeparator(
+            if (isHenshin) HENSHIN_TOOLBAR_GAP
+            else QuickSettingsShade.Dimensions.ToolbarBottomPadding
+        )
 
         if (isHenshin) {
             val scope = rememberCoroutineScope()

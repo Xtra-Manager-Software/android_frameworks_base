@@ -120,7 +120,7 @@ constructor(
                         ControlSize(block.getInt("w"), block.getInt("h")),
                     )
                 }
-            ControlsLayout(blocks)
+            ControlsLayout(blocks).withNames()
         } catch (_: JSONException) {
             null
         }
