@@ -16,6 +16,7 @@
 
 package com.android.systemui.volume.dialog.dagger
 
+import com.android.systemui.henshin.volume.HenshinVolumeBinder
 import com.android.systemui.volume.dialog.dagger.factory.VolumeDialogComponentFactory
 import com.android.systemui.volume.dialog.dagger.module.VolumeDialogModule
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
@@ -35,6 +36,8 @@ import kotlinx.coroutines.CoroutineScope
 interface VolumeDialogComponent {
 
     fun volumeDialogViewBinder(): VolumeDialogViewBinder
+
+    fun henshinVolumeBinder(): HenshinVolumeBinder
 
     fun sliderComponentFactory(): VolumeDialogSliderComponent.Factory
 

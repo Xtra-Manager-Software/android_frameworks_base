@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Gustyx-Power
+  SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Content description of the dots below the volume, which show every sound. [CHAR LIMIT=NONE] -->
+    <string name="henshin_volume_more">All sounds</string>
+    <!-- Accessibility action, which moves the volume to the other side. [CHAR LIMIT=NONE] -->
+    <string name="henshin_volume_move_left">Move to the left</string>
+    <!-- Accessibility action, which moves the volume to the other side. [CHAR LIMIT=NONE] -->
+    <string name="henshin_volume_move_right">Move to the right</string>
+</resources>

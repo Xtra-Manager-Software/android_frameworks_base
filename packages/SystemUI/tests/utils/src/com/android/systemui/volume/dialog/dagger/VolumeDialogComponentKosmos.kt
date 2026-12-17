@@ -16,6 +16,7 @@
 
 package com.android.systemui.volume.dialog.dagger
 
+import com.android.systemui.henshin.volume.HenshinVolumeBinder
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
 import com.android.systemui.volume.dialog.sliders.dagger.volumeDialogSliderComponentFactory
@@ -30,6 +31,9 @@ val Kosmos.volumeDialogComponentFactory by
                 object : VolumeDialogComponent {
                     override fun volumeDialogViewBinder(): VolumeDialogViewBinder =
                         volumeDialogViewBinder
+
+                    override fun henshinVolumeBinder(): HenshinVolumeBinder =
+                        error("The tests use the binder of Android")
 
                     override fun sliderComponentFactory(): VolumeDialogSliderComponent.Factory =
                         volumeDialogSliderComponentFactory

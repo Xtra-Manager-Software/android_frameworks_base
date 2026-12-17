@@ -29,6 +29,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
+import androidx.compose.ui.platform.ComposeView
 import com.android.app.tracing.coroutines.coroutineScopeTraced
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -78,6 +79,14 @@ constructor(
 
     private fun applyLayoutAndGravity() {
         val win = window ?: return
+        if (isVolumeDialogVertical) {
+            // It covers the screen, takes only the touches on the glass, and chooses the side.
+            win.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            return
+        }
         val side = if (volumePanelOnLeft) Gravity.LEFT else Gravity.RIGHT
         val dialogView = win.decorView
 
@@ -87,19 +96,11 @@ constructor(
             else
                 View.LAYOUT_DIRECTION_LTR
 
-        if (isVolumeDialogVertical) {
-            win.setLayout(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            win.setGravity(side)
-        } else {
-            win.setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-            win.setGravity(Gravity.TOP or side)
-        }
+        win.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        win.setGravity(Gravity.TOP or side)
     }
 
     init {
@@ -126,15 +127,19 @@ constructor(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isVolumeDialogVertical) {
-            setContentView(R.layout.volume_dialog)
+            setContentView(ComposeView(context).apply { id = R.id.volume_dialog })
         } else {
             setContentView(R.layout.volume_dialog_horizontal)
         }
         requireViewById<View>(R.id.volume_dialog).repeatWhenAttached {
             coroutineScopeTraced("[Volume]dialog") {
                 val component = componentFactory.create(this)
-                with(component.volumeDialogViewBinder()) {
-                    bind(this@VolumeDialog, isVolumeDialogVertical)
+                if (isVolumeDialogVertical) {
+                    with(component.henshinVolumeBinder()) { bind(this@VolumeDialog) }
+                } else {
+                    with(component.volumeDialogViewBinder()) {
+                        bind(this@VolumeDialog, isVolumeDialogVertical)
+                    }
                 }
 
                 awaitCancellation()

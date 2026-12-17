@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Gustyx-Power
+  SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="henshin_volume_more">Semua suara</string>
+    <string name="henshin_volume_move_left">Pindahkan ke kiri</string>
+    <string name="henshin_volume_move_right">Pindahkan ke kanan</string>
+</resources>

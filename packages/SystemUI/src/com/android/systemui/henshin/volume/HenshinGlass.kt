@@ -1,0 +1,210 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Gustyx-Power
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.henshin.volume
+
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** The colors of HenshinOS on glass. The accents are those of the setup. */
+@Immutable
+class HenshinGlass(
+    val tint: Color,
+    val rimTop: Color,
+    val rimBottom: Color,
+    val ink: Color,
+    val soft: Color,
+    val well: Color,
+    val accent: Color,
+    val bright: Color,
+    val deep: Color,
+    val shadow: Color,
+    val isNight: Boolean,
+) {
+    companion object {
+        const val DEFAULT_INTENSITY = 50
+        val BLUR = 28.dp
+
+        fun of(isNight: Boolean, isBlurred: Boolean, intensity: Int): HenshinGlass {
+            // Without a blur the things behind would make it hard to read.
+            fun alpha(original: Float, clear: Float, opaque: Float): Float {
+                if (!isBlurred) return .96f
+                val delta = (intensity - DEFAULT_INTENSITY) / 50f
+                return original + delta * (if (delta < 0) original - clear else opaque - original)
+            }
+            return if (isNight)
+                HenshinGlass(
+                    tint = Color(0xFF11141B).copy(alpha = alpha(.58f, .36f, .92f)),
+                    rimTop = Color.White.copy(alpha = .30f),
+                    rimBottom = Color.White.copy(alpha = .08f),
+                    ink = Color(0xFFF2F4F8),
+                    soft = Color(0xFFB4BCCB),
+                    well = Color.White.copy(alpha = .10f),
+                    accent = Color(0xFF2F7BE6),
+                    bright = Color(0xFF63ACFF),
+                    deep = Color(0xFF1D4FA6),
+                    shadow = Color.Black.copy(alpha = .38f),
+                    isNight = true,
+                )
+            else
+                HenshinGlass(
+                    tint = Color(0xFFF7F9FD).copy(alpha = alpha(.62f, .40f, .94f)),
+                    rimTop = Color.White.copy(alpha = .85f),
+                    rimBottom = Color(0xFF0B1220).copy(alpha = .10f),
+                    ink = Color(0xFF0B1220),
+                    soft = Color(0xFF465066),
+                    well = Color(0xFF0B1220).copy(alpha = .09f),
+                    accent = Color(0xFF1763CF),
+                    bright = Color(0xFF4C98F7),
+                    deep = Color(0xFF1763CF),
+                    shadow = Color(0xFF0B1220).copy(alpha = .20f),
+                    isNight = false,
+                )
+        }
+    }
+}
+
+@Composable
+fun rememberHenshinGlass(isBlurred: Boolean, intensity: Int): HenshinGlass {
+    val isNight = isSystemInDarkTheme()
+    return remember(isNight, isBlurred, intensity) {
+        HenshinGlass.of(isNight, isBlurred, intensity)
+    }
+}
+
+/** A part of the window, behind which the screen is blurred, or null when that is impossible. */
+@Composable
+fun rememberBackgroundBlur(isBlurred: Boolean): BackgroundBlurDrawable? {
+    val view = LocalView.current
+    val radius = with(LocalDensity.current) { HenshinGlass.BLUR.roundToPx() }
+    val blur =
+        remember(view, isBlurred, radius) {
+            if (isBlurred)
+                view.viewRootImpl?.createBackgroundBlurDrawable()?.apply { setBlurRadius(radius) }
+            else null
+        }
+    DisposableEffect(blur) { onDispose { blur?.setVisible(false, false) } }
+    return blur
+}
+
+private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
+
+fun Modifier.henshinGlass(glass: HenshinGlass, blur: BackgroundBlurDrawable?, corner: Dp) =
+    drawBehind {
+        val radius = min(corner.toPx(), size.minDimension / 2)
+        // The shadow sets the glass off from a page of the same color. Nothing of it is below.
+        shadow.setShadowLayer(12.dp.toPx(), 0f, 3.dp.toPx(), glass.shadow.toArgb())
+        drawIntoCanvas {
+            it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, radius, radius, shadow)
+        }
+        drawRoundRect(
+            Color.Transparent,
+            cornerRadius = CornerRadius(radius),
+            blendMode = BlendMode.Src,
+        )
+        blur?.let {
+            it.setCornerRadius(radius)
+            it.setBounds(0, 0, size.width.roundToInt(), size.height.roundToInt())
+            drawIntoCanvas { canvas -> it.draw(canvas.nativeCanvas) }
+        }
+        drawRoundRect(glass.tint, cornerRadius = CornerRadius(radius))
+        val line = 1.dp.toPx()
+        if (size.minDimension > line * 8)
+            drawRoundRect(
+                Brush.verticalGradient(listOf(glass.rimTop, glass.rimBottom)),
+                topLeft = Offset(line / 2, line / 2),
+                size = Size(size.width - line, size.height - line),
+                cornerRadius = CornerRadius(radius - line / 2),
+                style = Stroke(line),
+            )
+    }
+
+/** The sound as a planet, whose horizon rises with the level, like in the setup. */
+class HenshinHorizon {
+    private val shader = RuntimeShader(PLANET)
+    private val paint = Paint()
+
+    fun DrawScope.draw(level: Float, glass: HenshinGlass, isDisabled: Boolean) {
+        if (size.minDimension <= 0f) return
+        // The rim is hidden at both ends, so that empty is empty and full is full.
+        val top = -size.width / (8 * CURVE) - 3.dp.toPx()
+        val bottom = size.height + 2.dp.toPx()
+        shader.setFloatUniform("size", size.width, size.height)
+        shader.setFloatUniform("dp", density)
+        shader.setFloatUniform("curve", CURVE)
+        shader.setFloatUniform("horizon", bottom + (top - bottom) * level.coerceIn(0f, 1f))
+        shader.setFloatUniform("shown", (level / .03f).coerceIn(0f, 1f))
+        shader.setFloatUniform("strength", if (isDisabled) .4f else 1f)
+        shader.setFloatUniform("halo", if (glass.isNight) .55f else .34f)
+        shader.setFloatUniform("bright", glass.bright.red, glass.bright.green, glass.bright.blue)
+        shader.setFloatUniform("deep", glass.deep.red, glass.deep.green, glass.deep.blue)
+        paint.shader = shader
+        drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+    }
+
+    private companion object {
+        /** The radius of the planet in widths of the track. */
+        const val CURVE = 1.35f
+        const val PLANET =
+            """
+uniform float2 size;
+uniform float dp;
+uniform float curve;
+uniform float horizon;
+uniform float shown;
+uniform float strength;
+uniform float halo;
+uniform float3 bright;
+uniform float3 deep;
+
+half4 main(float2 p) {
+    // Distance from the rim in dp, positive in the sky.
+    float radius = size.x * curve;
+    float2 way = p - float2(size.x * 0.5, horizon + radius);
+    // Only the upper half of the planet is round, the rest fills the track.
+    way.y = min(way.y, 0.0);
+    float d = (length(way) - radius) / dp;
+    float side = (p.x / size.x - 0.5) / 0.66;
+    float lit = exp(-side * side);
+
+    float3 ground = mix(bright, deep, clamp((p.y - horizon) / dp / 150.0, 0.0, 1.0));
+    ground += (1.0 - ground) * exp(min(d, 0.0) / 9.0) * 0.34 * lit;
+    float cover = clamp(0.5 - d * dp, 0.0, 1.0);
+    float sky = exp(-max(d, 0.0) / 10.0) * halo * lit;
+    float4 color = mix(float4(bright * sky, sky), float4(ground, 1.0), cover);
+    float rim = clamp(exp(-d * d / 1.1) * 0.92 * lit, 0.0, 1.0);
+    color = mix(color, float4(1.0), rim);
+    // Interleaved gradient noise, against bands.
+    color.rgb += color.a * (fract(52.9829 * fract(dot(p, float2(0.06711, 0.00584)))) - 0.5) / 255.0;
+    return half4(clamp(color, 0.0, 1.0) * shown * strength);
+}
+"""
+    }
+}
