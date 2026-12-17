@@ -38,6 +38,7 @@ import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
 import com.android.systemui.henshin.glass.HENSHIN_MIDDLE
+import com.android.systemui.henshin.shade.fadeAtTop
 import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
@@ -128,9 +129,10 @@ private fun ContentScope.List(
                 modifier =
                     modifier
                         .element(QuickSettings.Elements.QuickSettingsContent)
-                        .thenIf(isScrollable) {
-                            Modifier.disableSwipesWhenScrolling().verticalScroll(scrollState)
-                        }
+                        .fadeAtTop { scrollState.value.toFloat() }
+                        .thenIf(isScrollable) { Modifier.disableSwipesWhenScrolling() }
+                        // Also as long as it cannot be scrolled, or the blocks would be in pages.
+                        .verticalScroll(scrollState, enabled = isScrollable)
                         .sysuiResTag("expanded_qs_scroll_view"),
             ) {
                 HenshinControls(

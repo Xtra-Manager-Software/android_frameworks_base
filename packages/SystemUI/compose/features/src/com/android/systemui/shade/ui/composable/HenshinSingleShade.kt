@@ -442,6 +442,7 @@ private fun ContentScope.Title(
                 translationY = -(1f - part) * 32.dp.toPx()
             },
             hasEdit,
+            isEditAtEnd = true,
         )
     }
 }

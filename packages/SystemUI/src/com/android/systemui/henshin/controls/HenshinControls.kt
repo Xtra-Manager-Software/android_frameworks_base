@@ -910,7 +910,7 @@ internal fun MediaButtons(
                     },
             ) {
                 val icon = play.icon
-                if (icon != null) Icon(icon, Modifier.size(size * .68f), glass.ink)
+                if (icon != null) Icon(rememberOwn(icon), Modifier.size(size * .68f), glass.ink)
                 else
                     androidx.compose.material3.Icon(
                         painterResource(
@@ -944,6 +944,18 @@ internal fun MediaButton(action: MediaSecondaryActionViewModel, glass: HenshinGl
                 action.onClick?.invoke()
             },
     ) {
-        Icon(action.icon, Modifier.size(size * .56f), glass.ink)
+        Icon(rememberOwn(action.icon), Modifier.size(size * .56f), glass.ink)
     }
 }
+
+/**
+ * The player of the lock screen draws the same picture in a color of its own. Whichever is last
+ * would give it to both.
+ */
+@Composable
+private fun rememberOwn(icon: Icon): Icon =
+    remember(icon) {
+        val loaded = icon as? Icon.Loaded ?: return@remember icon
+        val own = loaded.drawable.constantState?.newDrawable()?.mutate()
+        if (own == null) icon else loaded.copy(drawable = own)
+    }

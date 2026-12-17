@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.common.shared.model.Text.Companion.loadText
+import com.android.systemui.henshin.shade.fadeAtTop
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
@@ -174,7 +175,7 @@ private fun EditList(
     removable: Set<String>,
 ) {
     val list = rememberScrollState()
-    Box(Modifier.fillMaxSize().verticalScroll(list)) {
+    Box(Modifier.fillMaxSize().fadeAtTop { list.value.toFloat() }.verticalScroll(list)) {
         EditGrid(viewModel, glass, side, pages, removable, list)
     }
 }

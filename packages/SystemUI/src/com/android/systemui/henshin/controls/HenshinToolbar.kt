@@ -36,7 +36,10 @@ internal val BUTTON = 42.dp
 /** Between the line of buttons and the blocks. */
 val HENSHIN_TOOLBAR_GAP = 14.dp
 
-/** The line above the blocks: the pencil on the left, the power menu and Settings on the right. */
+/**
+ * The line above the blocks: the pencil on the left, the power menu and Settings on the right. The
+ * pencil is with them if something else is on the left, see [isEditAtEnd].
+ */
 @Composable
 fun HenshinToolbar(
     viewModel: ToolbarViewModel,
@@ -44,6 +47,7 @@ fun HenshinToolbar(
     isFullyVisible: () -> Boolean,
     modifier: Modifier = Modifier,
     hasEdit: Boolean = true,
+    isEditAtEnd: Boolean = false,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -54,14 +58,18 @@ fun HenshinToolbar(
             rememberViewModel("HenshinToolbar") {
                 viewModel.editModeButtonViewModelFactory.create()
             }
-        if (hasEdit && edit.isEditButtonVisible) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(BUTTON).block(glass),
-            ) {
-                EditModeButton(edit, isVisible = isFullyVisible())
+        val pencil =
+            @Composable {
+                if (hasEdit && edit.isEditButtonVisible) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(BUTTON).block(glass),
+                    ) {
+                        EditModeButton(edit, isVisible = isFullyVisible())
+                    }
+                }
             }
-        }
+        if (!isEditAtEnd) pencil()
         ToolbarButton(
             viewModel.userSwitcherViewModel,
             glass,
@@ -73,6 +81,7 @@ fun HenshinToolbar(
             viewModel.textFeedbackContentViewModelFactory,
             Modifier.weight(1f).align(Alignment.CenterVertically),
         )
+        if (isEditAtEnd) pencil()
         ToolbarButton(viewModel.powerButtonViewModel, glass, "pm_lite")
         ToolbarButton(viewModel.settingsButtonViewModel, glass, "settings_button_container")
     }

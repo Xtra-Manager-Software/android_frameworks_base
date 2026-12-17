@@ -84,9 +84,10 @@ private fun TransitionBuilder.henshinShadeToQuickSettingsTransition() {
     spec = spring(dampingRatio = .9f, stiffness = 300f)
     distance = PanelPull.DISTANCE
     translate(Notifications.Elements.NotificationScrim, Edge.Bottom)
-    fractionRange(end = .45f) {
+    fractionRange(end = PanelPull.AWAY) {
         fade(Elements.QuickQuickSettingsAndMedia)
-        fade(Notifications.Elements.StackPlaceholder)
+        // The player. The cards themselves are in a view above this.
+        fade(Notifications.Elements.NotificationScrim)
         fade(HenshinShade.Elements.Dock)
         fade(HenshinShade.Elements.Empty)
     }

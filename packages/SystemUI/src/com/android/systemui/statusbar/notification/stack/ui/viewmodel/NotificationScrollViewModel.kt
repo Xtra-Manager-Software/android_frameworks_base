@@ -545,7 +545,14 @@ constructor(
      * TODO(b/338590620): Migrate alphas from [SharedNotificationContainerViewModel] into this flow
      */
     val maxAlpha: Flow<Float> =
-        stackAppearanceInteractor.alphaForBrightnessMirror.dumpValue("maxAlpha")
+        combine(
+                stackAppearanceInteractor.alphaForBrightnessMirror,
+                PanelPull.notificationsAlpha(sceneInteractor.transitionStateFlow),
+                HenshinCards.isOnFlow,
+            ) { mirror, alpha, isHenshin ->
+                if (isHenshin) minOf(mirror, alpha) else mirror
+            }
+            .dumpWhileCollecting("maxAlpha")
 
     /** Scroll state of the notification shade. */
     val shadeScrollState: Flow<ShadeScrollState> = stackAppearanceInteractor.shadeScrollState

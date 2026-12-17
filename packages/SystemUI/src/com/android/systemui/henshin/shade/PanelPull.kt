@@ -55,6 +55,25 @@ object PanelPull {
             }
             .distinctUntilChanged()
 
+    /** How much is to be seen of the notifications, while all controls of the one panel come. */
+    fun notificationsAlpha(state: Flow<ObservableTransitionState>): Flow<Float> =
+        state
+            .flatMapLatestConflated {
+                when {
+                    it !is ObservableTransitionState.Transition -> flowOf(1f)
+                    it.isTransitioning(Scenes.Shade, Scenes.QuickSettings) ->
+                        it.progress.map { progress -> 1f - progress / AWAY }
+                    it.isTransitioning(Scenes.QuickSettings, Scenes.Shade) ->
+                        it.progress.map { progress -> 1f - (1f - progress) / AWAY }
+                    else -> flowOf(1f)
+                }
+            }
+            .map { it.coerceIn(0f, 1f) }
+            .distinctUntilChanged()
+
+    /** The part of the second pull, after which nothing is left of the first. */
+    const val AWAY = .45f
+
     /** The part of the pull, in which something [at] this part of the panel comes out. */
     fun part(pull: Float, at: Float): Float {
         if (pull >= 1f) return pull
