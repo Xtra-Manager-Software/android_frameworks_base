@@ -205,6 +205,7 @@ constructor(
 
         LaunchedEffectWithLifecycle(key1 = Unit) { contentViewModel.detectShadeModeChanges() }
 
+        val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
         // Here, so that the picture of the screen is there as early as possible.
         val henshinGlass =
             rememberPanelGlass(henshinControls, contentViewModel.isTransparencyEnabled)
@@ -247,7 +248,8 @@ constructor(
                             viewModel = headerViewModel,
                             notificationsHighlight = headerViewModel.inactiveChipHighlight,
                             quickSettingsHighlight = ChipHighlightModel.Strong,
-                            showClock = true,
+                            showClock = !isHenshin,
+                            showCarrierInsteadOfDate = isHenshin,
                             modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
                         )
                     }
@@ -416,6 +418,7 @@ private fun ContentScope.QuickSettingsLayout(
     henshinGlass: HenshinGlass,
     modifier: Modifier = Modifier,
 ) {
+    val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding),
@@ -423,12 +426,15 @@ private fun ContentScope.QuickSettingsLayout(
         if (LocalSceneContainerPreloadedResources.current.isFullWidthShade) {
             QuickSettingsOverlayPrivacyChip(qsContainerViewModel.shadeHeaderViewModel)
             VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
-            QuickSettingsOverlayHeader(
-                viewModel = qsContainerViewModel.shadeHeaderViewModel,
-                modifier = Modifier.element(QuickSettingsShade.Elements.Header),
-            )
+            // The carrier of HenshinOS is in the line above, instead of the time and the date.
+            if (!isHenshin) {
+                QuickSettingsOverlayHeader(
+                    viewModel = qsContainerViewModel.shadeHeaderViewModel,
+                    modifier = Modifier.element(QuickSettingsShade.Elements.Header),
+                )
 
-            VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
+                VerticalSeparator(QuickSettingsShade.Dimensions.ShortPadding)
+            }
         } else {
             VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
             QuickSettingsOverlayPrivacyChip(
@@ -451,7 +457,6 @@ private fun ContentScope.QuickSettingsLayout(
 
         VerticalSeparator(QuickSettingsShade.Dimensions.ToolbarBottomPadding)
 
-        val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
         if (isHenshin) {
             val scope = rememberCoroutineScope()
             val controls =

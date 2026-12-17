@@ -81,8 +81,8 @@ class HenshinGlass(
 
         /** The shade over the screen, on which the glass of a panel lies. */
         fun veil(isNight: Boolean, intensity: Int): Color =
-            if (isNight) Color(0xFF090C12).copy(alpha = .50f + .16f * intensity / 100)
-            else Color(0xFFF1F5FB).copy(alpha = .54f + .20f * intensity / 100)
+            if (isNight) Color(0xFF090C12).copy(alpha = .40f + .18f * intensity / 100)
+            else Color(0xFFF1F5FB).copy(alpha = .48f + .20f * intensity / 100)
 
         fun of(
             isNight: Boolean,

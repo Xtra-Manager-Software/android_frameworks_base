@@ -376,6 +376,7 @@ fun ContentScope.OverlayShadeHeader(
     quickSettingsHighlight: ChipHighlightModel,
     showClock: Boolean,
     modifier: Modifier = Modifier,
+    showCarrierInsteadOfDate: Boolean = false,
 ) {
     val horizontalPadding =
         maxOf(
@@ -391,7 +392,9 @@ fun ContentScope.OverlayShadeHeader(
         startContent = {
             Box(modifier = Modifier.layoutId(ShadeHeader.LayoutId.StartContent)) {
                 ShadeHighlightChip(
-                    backgroundColor = notificationsHighlight.backgroundColor,
+                    backgroundColor =
+                        if (showCarrierInsteadOfDate) Color.Transparent
+                        else notificationsHighlight.backgroundColor,
                     hoverBackgroundColor = notificationsHighlight.hoverBackgroundColor,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     onClick = viewModel::onNotificationIconChipClicked,
@@ -411,11 +414,15 @@ fun ContentScope.OverlayShadeHeader(
                     if (showClock) {
                         Clock(textColor = notificationsHighlight.foregroundColor)
                     }
-                    VariableDayDate(
-                        longerDateText = viewModel.longerDateText,
-                        shorterDateText = viewModel.shorterDateText,
-                        textColor = notificationsHighlight.foregroundColor,
-                    )
+                    if (showCarrierInsteadOfDate) {
+                        ShadeCarrierGroup(viewModel)
+                    } else {
+                        VariableDayDate(
+                            longerDateText = viewModel.longerDateText,
+                            shorterDateText = viewModel.shorterDateText,
+                            textColor = notificationsHighlight.foregroundColor,
+                        )
+                    }
                 }
             }
         },
