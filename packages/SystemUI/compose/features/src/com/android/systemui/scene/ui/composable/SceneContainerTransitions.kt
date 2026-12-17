@@ -48,6 +48,7 @@ import com.android.systemui.scene.ui.composable.transitions.lockscreenToGoneWith
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToNotificationsShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToOccludedTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToQuickSettingsOverlayTransition
+import com.android.systemui.scene.ui.composable.transitions.notificationsToQuickSettingsShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToQuickSettingsSceneTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToSingleShadeTransition
 import com.android.systemui.scene.ui.composable.transitions.lockscreenToSplitShadeTransition
@@ -409,6 +410,9 @@ class SceneContainerTransitions : SceneContainerTransitionsBuilder {
             // Overlay transitions
 
             to(Overlays.QuickActions) { toQuickActionsTransition() }
+            from(Overlays.NotificationsShade, to = Overlays.QuickSettingsShade) {
+                notificationsToQuickSettingsShadeTransition()
+            }
 
             sharedBouncerTransitions(toBouncerTransitionViewModel = toBouncerTransitionViewModel)
             from(Overlays.Bouncer, to = Scenes.Gone) { bouncerToGoneTransition() }

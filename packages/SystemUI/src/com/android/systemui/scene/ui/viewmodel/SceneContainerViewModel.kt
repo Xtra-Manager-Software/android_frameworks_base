@@ -544,7 +544,13 @@ constructor(
             // Only enforce falsing if moving from the lockscreen scene to new content.
             val fromLockscreenScene = currentScene == Scenes.Lockscreen
 
-            !fromLockscreenScene || !isFalseTouch
+            // The pull, which opened one panel, has been checked. The slide to the other one goes
+            // sideways and would always count as false.
+            val panels = setOf(Overlays.NotificationsShade, Overlays.QuickSettingsShade)
+            val shown = sceneInteractor.transitionState.currentOverlays
+            val isSlide = content in panels && (panels - content).any { it in shown }
+
+            !fromLockscreenScene || isSlide || !isFalseTouch
         } ?: true
     }
 

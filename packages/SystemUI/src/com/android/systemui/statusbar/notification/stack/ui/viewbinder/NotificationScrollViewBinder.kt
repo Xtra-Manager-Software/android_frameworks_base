@@ -30,6 +30,7 @@ import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.viewModel
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
+import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimShape
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.NotificationScrollViewModel
 import com.android.systemui.util.kotlin.FlowDumperImpl
@@ -39,7 +40,10 @@ import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 /** Binds the [NotificationScrollView], SceneContainer only. */
 @SysUISingleton
@@ -75,6 +79,9 @@ constructor(
             minWindowLifecycleState = WindowLifecycleState.ATTACHED,
             factory = viewModelFactory::create,
         ) { viewModel ->
+            var qsShape: ShadeScrimShape? = null
+            var isAway = false
+
             launchAndDispose {
                 updateViewPosition()
                 view.asView().onLayoutChanged { updateViewPosition() }
@@ -86,7 +93,34 @@ constructor(
                         cornerRadius = viewModel.scrimClippingRadius,
                         viewLeftOffset = viewLeftOffset,
                     )
+                    .combine(viewModel.awayFraction.map { it > 0f }.distinctUntilChanged()) {
+                        shape,
+                        isAway ->
+                        // The panel takes the stack along, and the stack its clipping.
+                        if (!isAway) shape
+                        else
+                            shape?.copy(
+                                bounds =
+                                    shape.bounds.copy(
+                                        left = 0f,
+                                        right = view.asView().width.toFloat(),
+                                    )
+                            )
+                    }
+                    .distinctUntilChanged()
                     .collectTraced { view.setClippingShape(it) }
+            }
+
+            launch {
+                viewModel.awayFraction.collectTraced { away ->
+                    // Side by side neither panel covers the other.
+                    isAway = away > 0f
+                    view.setNegativeClippingShape(qsShape.takeIf { !isAway })
+                    val stack = view.asView()
+                    stack.translationX =
+                        if (stack.isLayoutRtl) away * (stack.rootView.width - stack.left)
+                        else -away * stack.right
+                }
             }
 
             launch { viewModel.animationsEnabled.collectTraced { view.setAnimationsEnabled(it) } }
@@ -172,7 +206,8 @@ constructor(
                     }
                     register(
                         viewModel.getQsScrimShape(view.observableLeft).observe { shape ->
-                            view.setNegativeClippingShape(shape)
+                            qsShape = shape
+                            view.setNegativeClippingShape(shape.takeIf { !isAway })
                         }
                     )
                     register(

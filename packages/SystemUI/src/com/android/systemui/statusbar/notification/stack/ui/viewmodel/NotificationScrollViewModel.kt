@@ -39,6 +39,7 @@ import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.notifications.ui.NotificationPlaceholderStateStorage
 import com.android.systemui.notifications.ui.YSpace
 import com.android.systemui.res.R
+import com.android.systemui.henshin.shade.PanelSlide
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
@@ -197,11 +198,18 @@ constructor(
     ): Flow<Float> =
         when {
             currentScene.showsNotifications() -> flowOf(1f)
+            // They leave sideways with their panel, at full size.
+            PanelSlide.isSliding(transitionState) -> flowOf(1f)
             transitionState.isTransitioningFromOrTo(Overlays.NotificationsShade) ->
                 shadeInteractor.shadeExpansion
             Overlays.NotificationsShade in currentOverlays -> flowOf(1f)
             else -> flowOf(0f)
         }
+
+    /** How far the stack is moved to the start side, from 0 to 1. */
+    val awayFraction: Flow<Float> =
+        PanelSlide.notificationsAway(sceneInteractor.transitionStateFlow)
+            .dumpWhileCollecting("awayFraction")
 
     val qsExpandFraction: Flow<Float> =
         shadeInteractor.qsExpansion.dumpWhileCollecting("qsExpandFraction")
@@ -349,7 +357,13 @@ constructor(
             shadeModeInteractor.shadeMode
                 .flatMapLatest { shadeMode ->
                     when (shadeMode) {
-                        ShadeMode.Dual -> shadeInteractor.qsExpansion
+                        ShadeMode.Dual ->
+                            combine(
+                                shadeInteractor.qsExpansion,
+                                sceneInteractor.transitionStateFlow,
+                            ) { qsExpansion, transitionState ->
+                                if (PanelSlide.isSliding(transitionState)) 0f else qsExpansion
+                            }
                         else -> flowOf(0f)
                     }
                 }

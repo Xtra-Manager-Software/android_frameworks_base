@@ -88,6 +88,10 @@ object LockscreenElementKeys {
                 fromContentZIndex: Long,
                 toContentZIndex: Long,
             ): ContentKey {
+                // Above it may be a panel without these elements, as the quick settings are.
+                val shade = LockscreenMovableParentKeys.NotificationsShade
+                val ends = listOf(transition.fromContent, transition.toContent)
+                if (shade in ends && ends.count { it in contents } == 1) return shade
                 return HighestZIndexContentPicker.contentDuringTransition(
                     element,
                     transition,

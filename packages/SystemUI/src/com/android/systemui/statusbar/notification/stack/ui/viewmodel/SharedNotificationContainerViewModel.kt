@@ -38,6 +38,7 @@ import com.android.systemui.communal.domain.interactor.CommunalSceneInteractor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.henshin.shade.PanelSlide
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.Edge
@@ -622,7 +623,16 @@ constructor(
                                         // On a narrow screen, the QS shade overlaps with
                                         // lockscreen notifications. Fade them out as the QS
                                         // shade expands.
-                                        emitAll(shadeInteractor.qsExpansion.map { 1f - it })
+                                        // They leave sideways, when the panels slide.
+                                        emitAll(
+                                            combine(
+                                                shadeInteractor.qsExpansion,
+                                                sceneInteractor.transitionStateFlow,
+                                            ) { qsExpansion, transitionState ->
+                                                if (PanelSlide.isSliding(transitionState)) 1f
+                                                else 1f - qsExpansion
+                                            }
+                                        )
                                     }
                                 }
                     }

@@ -23,6 +23,7 @@ import androidx.test.filters.SmallTest
 import com.android.compose.animation.scene.Back
 import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserActionResult.HideOverlay
+import com.android.compose.animation.scene.UserActionResult.ReplaceByOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay
 import com.android.compose.animation.scene.UserActionResult.ShowOverlay.HideCurrentOverlays
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
@@ -62,6 +63,17 @@ class QuickSettingsShadeOverlayActionsViewModelTest : SysuiTestCase() {
     fun setUp() {
         with(kosmos) { underTest.activateIn(testScope) }
     }
+
+    @Test
+    fun end_slidesToNotificationsShadeUnlessEditing() =
+        kosmos.runTest {
+            assertThat(actions?.get(Swipe.End))
+                .isEqualTo(ReplaceByOverlay(Overlays.NotificationsShade))
+
+            editModeViewModel.startEditing()
+
+            assertThat(actions?.get(Swipe.End)).isNull()
+        }
 
     @Test
     fun up_hidesShade() =

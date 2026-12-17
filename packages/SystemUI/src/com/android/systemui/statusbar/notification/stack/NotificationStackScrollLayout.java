@@ -212,6 +212,7 @@ public class NotificationStackScrollLayout
     private int mOverflingDistance;
     private float mMaxOverScroll;
     private boolean mIsBeingDragged;
+    private boolean mIsDownOnRow;
     private boolean mSendingTouchesToSceneFramework;
     private boolean mGestureReachedScroller;
     private int mLastMotionY;
@@ -4341,7 +4342,8 @@ public class NotificationStackScrollLayout
                 final int xDiff = Math.abs(x - mDownX);
                 final int yDiff = Math.abs(deltaY);
                 final float touchSlop = getTouchSlop(ev);
-                if (!mIsBeingDragged && yDiff > touchSlop && yDiff > xDiff) {
+                if (!mIsBeingDragged && (yDiff > touchSlop && yDiff > xDiff
+                        || isSidewaysBesideRows(xDiff, yDiff, touchSlop))) {
                     setIsBeingDragged(true);
                     if (deltaY > 0) {
                         deltaY -= touchSlop;
@@ -4663,6 +4665,9 @@ public class NotificationStackScrollLayout
             mTouchIsClick = true;
             mInitialTouchX = ev.getX();
             mInitialTouchY = ev.getY();
+            mIsDownOnRow = getChildAtPosition(mInitialTouchX, mInitialTouchY,
+                    false /* requireMinHeight */, false /* ignoreDecors */,
+                    true /* ignoreWidth */) instanceof ExpandableNotificationRow;
         }
     }
 
@@ -4672,6 +4677,14 @@ public class NotificationStackScrollLayout
         if (disallowIntercept) {
             cancelLongPress();
         }
+    }
+
+    /**
+     * Whether a drag slides to the other panel. One on a notification dismisses it instead.
+     */
+    private boolean isSidewaysBesideRows(int xDiff, int yDiff, float touchSlop) {
+        return SceneContainerFlag.isEnabled() && !mIsDownOnRow && xDiff > touchSlop
+                && xDiff > yDiff;
     }
 
     boolean onInterceptTouchEventScroll(MotionEvent ev) {
@@ -4722,7 +4735,8 @@ public class NotificationStackScrollLayout
                 final int x = (int) ev.getX(pointerIndex);
                 final int yDiff = Math.abs(y - mLastMotionY);
                 final int xDiff = Math.abs(x - mDownX);
-                if (yDiff > getTouchSlop(ev) && yDiff > xDiff) {
+                if (yDiff > getTouchSlop(ev) && yDiff > xDiff
+                        || isSidewaysBesideRows(xDiff, yDiff, getTouchSlop(ev))) {
                     setIsBeingDragged(true);
                     mLastMotionY = y;
                     mDownX = x;
