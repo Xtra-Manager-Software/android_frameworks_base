@@ -5,6 +5,7 @@
 
 package com.android.systemui.henshin.shade
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,13 @@ import kotlinx.coroutines.flow.map
 object PanelPull {
     /** The way of the finger, after which a panel is open. */
     val DISTANCE = FixedDistance(300.dp)
+
+    /** How far the first card comes, if it is not that close to the top anyway. */
+    val CARDS = 72.dp
+
+    /** [CARDS] in pixels. */
+    @JvmStatic
+    fun cardsWay(context: Context): Float = CARDS.value * context.resources.displayMetrics.density
 
     /** How far the notifications are open, or 1 while they move in another way. */
     fun notifications(state: Flow<ObservableTransitionState>): Flow<Float> =

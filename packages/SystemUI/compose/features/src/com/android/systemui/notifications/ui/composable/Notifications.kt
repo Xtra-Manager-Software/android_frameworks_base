@@ -102,6 +102,8 @@ import com.android.compose.nestedscroll.ScrollController
 import com.android.internal.jank.Cuj.CUJ_NOTIFICATION_SHADE_SCROLL_FLING
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.common.ui.compose.windowinsets.LocalScreenCornerRadius
+import com.android.systemui.henshin.glass.HenshinCards
+import com.android.systemui.henshin.shade.fadeAtTop
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch
 import com.android.systemui.notifications.intelligence.rules.ui.viewmodel.NotificationRulesParentViewModel
 import com.android.systemui.notifications.ui.YSpace
@@ -572,7 +574,13 @@ fun ContentScope.NestedScrollingNotificationPanel(
                             }
                 ) {
                     // This is Media in disguise.
-                    aboveNotifications(Modifier.padding(bottom = 16.dp))
+                    aboveNotifications(
+                        Modifier.thenIf(HenshinCards.isOn) {
+                                val top = { contentScrollState.value.toFloat() }
+                                Modifier.fadeAtTop(edge = top) { top() }
+                            }
+                            .padding(bottom = 16.dp)
+                    )
                     StackPlaceholder(
                         tag = "NestedScroll",
                         viewModel = viewModel,

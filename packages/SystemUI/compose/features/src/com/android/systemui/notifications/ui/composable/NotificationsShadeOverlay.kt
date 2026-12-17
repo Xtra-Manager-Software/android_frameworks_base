@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
@@ -78,7 +77,7 @@ import com.android.systemui.henshin.notifications.HenshinDock
 import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinNotificationsViewModel
 import com.android.systemui.henshin.notifications.HenshinPlayer
-import com.android.systemui.henshin.shade.PanelPull
+import com.android.systemui.henshin.shade.pullPlayer
 import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
@@ -289,11 +288,7 @@ constructor(
                                 viewModel::onMediaSwipeToDismiss,
                                 modifier
                                     .padding(horizontal = notificationStackPadding)
-                                    .graphicsLayer {
-                                        val part = PanelPull.part(pull(), .2f)
-                                        alpha = part.coerceIn(0f, 1f)
-                                        translationY = -(1f - part) * 64.dp.toPx()
-                                    },
+                                    .pullPlayer(pull, at = .2f),
                             )
                         } else if (viewModel.showMedia) {
                             Element(

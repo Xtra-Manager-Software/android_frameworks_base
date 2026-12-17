@@ -52,7 +52,7 @@ import com.android.systemui.henshin.notifications.HenshinClock
 import com.android.systemui.henshin.notifications.HenshinDock
 import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinPlayer
-import com.android.systemui.henshin.shade.PanelPull
+import com.android.systemui.henshin.shade.pullPlayer
 import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
@@ -196,11 +196,7 @@ internal fun ContentScope.HenshinSingleShade(
                                     viewModel.mediaViewModelFactory,
                                     glass,
                                     viewModel::onMediaSwipeToDismiss,
-                                    modifier.padding(horizontal = side).graphicsLayer {
-                                        val part = PanelPull.part(pull(), .5f)
-                                        alpha = part.coerceIn(0f, 1f)
-                                        translationY = -(1f - part) * 64.dp.toPx()
-                                    },
+                                    modifier.padding(horizontal = side).pullPlayer(pull, at = .5f),
                                 )
                             }
                         },

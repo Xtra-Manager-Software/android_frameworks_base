@@ -98,6 +98,7 @@ import com.android.systemui.Dumpable;
 import com.android.systemui.ExpandHelper;
 import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.henshin.glass.HenshinFade;
+import com.android.systemui.henshin.shade.PanelPull;
 import com.android.systemui.notifications.ui.YSpace;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -7009,10 +7010,17 @@ public class NotificationStackScrollLayout
         invalidate();
     }
 
-    /** The cards are closer to each other at first, so that the lower ones come farther. */
+    /**
+     * The cards are closer to each other at first, so that the lower ones come farther. The first
+     * one moves as the player above it does, however low the two are.
+     */
     private boolean drawPulledChild(Canvas canvas, View child, long drawingTime) {
+        final View first = getFirstChildNotGone();
+        final float top = first == null ? 0 : first.getTranslationY();
+        final float way = Math.min(PanelPull.cardsWay(getContext()), .4f * top)
+                + .4f * (child.getTranslationY() - top);
         canvas.save();
-        canvas.translate(0, (mPull - 1f) * .4f * child.getTranslationY());
+        canvas.translate(0, (mPull - 1f) * way);
         final boolean result = super.drawChild(canvas, child, drawingTime);
         canvas.restore();
         return result;

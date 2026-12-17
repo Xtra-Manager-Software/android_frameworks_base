@@ -33,13 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -48,7 +41,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.gesture.effect.OffsetOverscrollEffect
@@ -57,6 +49,7 @@ import com.android.compose.modifiers.thenIf
 import com.android.compose.nestedscroll.PriorityNestedScrollConnection
 import com.android.internal.jank.Cuj.CUJ_NOTIFICATION_SHADE_SCROLL_FLING
 import com.android.internal.jank.InteractionJankMonitor
+import com.android.systemui.henshin.shade.fadeAtTop
 import com.android.systemui.notifications.ui.composable.notificationScrimNestedScrollConnection
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.session.ui.composable.sessionCoroutineScope
@@ -207,7 +200,7 @@ fun ContentScope.SingleShadeNestedScrollLayout(
                 },
                 {
                     if (isHeaderScrolled) {
-                        Box(Modifier.fadeAtTop { scrimOffset.value < 0f }) {
+                        Box(Modifier.fadeAtTop { -scrimOffset.value }) {
                             Box(Modifier.offset { IntOffset(0, scrimOffset.value.roundToInt()) }) {
                                 mediaAndQqsHeader()
                             }
@@ -309,24 +302,6 @@ fun ContentScope.SingleShadeNestedScrollLayout(
         }
     }
 }
-
-/** What scrolls out at the top fades there. Otherwise nothing is cut. */
-private fun Modifier.fadeAtTop(isFading: () -> Boolean): Modifier =
-    graphicsLayer {
-            clip = isFading()
-            compositingStrategy =
-                if (clip) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-        }
-        .drawWithContent {
-            drawContent()
-            if (!isFading()) return@drawWithContent
-            val height = 24.dp.toPx().coerceAtMost(size.height)
-            drawRect(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = height),
-                size = Size(size.width, height),
-                blendMode = BlendMode.DstIn,
-            )
-        }
 
 /**
  * The scroll connection used to offset the scrim depending on the current offset and the scroll
