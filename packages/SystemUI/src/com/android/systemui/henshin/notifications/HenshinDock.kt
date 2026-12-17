@@ -194,10 +194,11 @@ fun HenshinEmpty(text: String, glass: HenshinGlass, modifier: Modifier = Modifie
             val middle = Offset(size.width / 2, radius + 6.dp.toPx())
             val sides = listOf(Color.Transparent, glass.bright, Color.Transparent)
             drawCircle(
-                Brush.verticalGradient(
-                    listOf(glass.bright.copy(alpha = .26f), Color.Transparent),
-                    startY = 6.dp.toPx(),
-                    endY = size.height,
+                // It ends before the sides, where the arc is cut.
+                Brush.radialGradient(
+                    listOf(glass.bright.copy(alpha = .30f), Color.Transparent),
+                    Offset(size.width / 2, 6.dp.toPx()),
+                    size.height - 6.dp.toPx(),
                 ),
                 radius,
                 middle,
