@@ -197,7 +197,9 @@ private fun Volume(
     val view = LocalView.current
     val density = LocalDensity.current
     val intensity by viewModel.glassIntensity.collectAsStateWithLifecycle()
-    val isBlurred by viewModel.isBlurSupported.collectAsStateWithLifecycle()
+    val isSolid by viewModel.isSolid.collectAsStateWithLifecycle()
+    val isBlurSupported by viewModel.isBlurSupported.collectAsStateWithLifecycle()
+    val isBlurred = isBlurSupported && !isSolid
     val sounds by viewModel.all.collectAsStateWithLifecycle()
     val ringerModel by viewModel.ringer.collectAsStateWithLifecycle()
     val hasCaptions by viewModel.areCaptionsVisible.collectAsStateWithLifecycle()
@@ -206,7 +208,7 @@ private fun Volume(
     val ringer = ringerModel?.takeIf { !it.isSingleVolume }
     val hasRinger = ringer != null
     val hasActions = hasCaptions || hasSettings
-    val glass = rememberHenshinGlass(isBlurred, intensity)
+    val glass = rememberHenshinGlass(isBlurred, intensity, isSolid)
     val insets = state.insets
     val place =
         remember(density, constraints, insets, sounds.size, hasRinger, hasActions) {

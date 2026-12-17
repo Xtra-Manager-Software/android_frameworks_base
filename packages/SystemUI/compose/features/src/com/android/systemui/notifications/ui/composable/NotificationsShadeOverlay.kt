@@ -65,6 +65,7 @@ import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.henshin.controls.HenshinControlsRepository
+import com.android.systemui.henshin.controls.hasHenshinScrim
 import com.android.systemui.henshin.controls.henshinPanelColor
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
@@ -202,7 +203,7 @@ constructor(
                 else NotificationsShade.Elements.Panel,
             alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
             statusBarHeightPx = viewModel.statusBarHeightPx,
-            enableTransparency = viewModel.isTransparencyEnabled,
+            enableTransparency = hasHenshinScrim(henshinControls, viewModel.isTransparencyEnabled),
             modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
             panelColor = henshinPanelColor(henshinControls, viewModel.isTransparencyEnabled),
             scrimColor = henshinScrimColor(henshinControls),
@@ -370,13 +371,22 @@ constructor(
             }
         if (isWide) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) {
                     time(Modifier)
                 }
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.width(HENSHIN_MIDDLE).fillMaxHeight()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.width(HENSHIN_MIDDLE).fillMaxHeight(),
+                ) {
                     if (viewModel.isEmpty) empty(Modifier)
                 }
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) {
                     if (hasDock) {
                         HenshinDock(
                             viewModel,

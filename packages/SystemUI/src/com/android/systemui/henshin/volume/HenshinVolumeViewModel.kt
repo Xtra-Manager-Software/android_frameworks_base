@@ -137,6 +137,17 @@ constructor(
                 .coerceIn(0, 100)
         }
 
+    /** Whether the panels are solid and not of glass. Settings writes it. */
+    val isSolid: StateFlow<Boolean> =
+        setting(Settings.Secure.getUriFor(HenshinGlass.MATERIAL)) {
+            Settings.Secure.getIntForUser(
+                resolver,
+                HenshinGlass.MATERIAL,
+                0,
+                UserHandle.USER_CURRENT,
+            ) == HenshinGlass.SOLID
+        }
+
     fun slider(type: VolumeDialogSliderType): VolumeDialogSliderViewModel =
         models.getOrPut(type) { sliders.create(type).sliderViewModel() }
 

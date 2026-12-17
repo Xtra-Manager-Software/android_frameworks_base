@@ -96,6 +96,7 @@ import com.android.systemui.henshin.controls.HenshinControlsEditor
 import com.android.systemui.henshin.controls.HenshinControlsRepository
 import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.HenshinToolbar
+import com.android.systemui.henshin.controls.hasHenshinScrim
 import com.android.systemui.henshin.controls.henshinPanelColor
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
@@ -227,7 +228,8 @@ constructor(
                     else QuickSettingsShade.Elements.Panel,
                 alignmentOnWideScreens = Alignment.End,
                 statusBarHeightPx = contentViewModel.statusBarHeightPx,
-                enableTransparency = contentViewModel.isTransparencyEnabled,
+                enableTransparency =
+                    hasHenshinScrim(henshinControls, contentViewModel.isTransparencyEnabled),
                 panelColor =
                     henshinPanelColor(henshinControls, contentViewModel.isTransparencyEnabled),
                 scrimColor = henshinScrimColor(henshinControls),

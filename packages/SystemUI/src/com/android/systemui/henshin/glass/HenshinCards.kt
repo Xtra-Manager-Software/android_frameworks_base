@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.kyant.backdrop.effects.LensEffect
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -44,6 +45,7 @@ object HenshinCards {
         val alpha: Float,
         val surface: Int,
         val isNight: Boolean,
+        val isSolid: Boolean = false,
     )
 
     interface Listener {
@@ -65,6 +67,11 @@ object HenshinCards {
     @JvmStatic
     val isOn: Boolean
         get() = style.value
+
+    /** Whether a panel of HenshinOS is solid. Then nothing behind it is blurred either. */
+    @JvmStatic
+    var isSolid = false
+        private set
 
     private val centered = MutableStateFlow(false)
 
@@ -92,7 +99,8 @@ object HenshinCards {
         centered.value = isCentered
     }
 
-    fun setStyle(isOn: Boolean, roundness: Int) {
+    fun setStyle(isOn: Boolean, roundness: Int, isSolid: Boolean) {
+        this.isSolid = isOn && isSolid
         val corner = HenshinGlass.corner(roundness)
         if (isOn == this.isOn && corner == this.corner) return
         this.corner = corner
@@ -109,13 +117,20 @@ object HenshinCards {
     @JvmStatic fun gap(context: Context): Float = 8 * context.resources.displayMetrics.density
 }
 
-/** Gives the cards the glass of the panel while it is shown. */
+/** Gives the cards the glass or the color of the panel while it is shown. */
 @Composable
 fun HenshinCardsGlass(glass: HenshinGlass) {
-    val screen = glass.screen ?: return
+    val screen = glass.screen
+    if (screen == null && !glass.isSolid) return
     LaunchedEffect(screen, glass) {
         val surface = glass.block.toArgb()
         try {
+            if (screen == null) {
+                HenshinCards.show(
+                    HenshinCards.Glass(null, 1f, 1f, surface, glass.isNight, isSolid = true)
+                )
+                awaitCancellation()
+            }
             snapshotFlow { screen.picture to screen.alpha }
                 .collect { (picture, alpha) ->
                     HenshinCards.show(
@@ -149,7 +164,7 @@ class HenshinCard(private val view: View) :
         }
     private val bounds = Rect()
     private var radius = -1f
-    private var isNight = false
+    private var edges = NIGHT_EDGE
     private val place = IntArray(2)
     private val drawnAt = IntArray(2)
 
@@ -186,21 +201,27 @@ class HenshinCard(private val view: View) :
         }
         // The lens knows one radius. The path has those of both ends.
         val radius = maxOf(radii.first(), radii.last())
-        if (bounds != this.bounds || radius != this.radius || glass.isNight != isNight) {
+        val edges =
+            when {
+                glass.isSolid -> if (glass.isNight) NIGHT_SOLID_EDGE else DAY_SOLID_EDGE
+                else -> if (glass.isNight) NIGHT_EDGE else DAY_EDGE
+            }
+        if (bounds != this.bounds || radius != this.radius || edges !== this.edges) {
             this.bounds.set(bounds)
             this.radius = radius
-            isNight = glass.isNight
+            this.edges = edges
             val width = bounds.width().toFloat()
             val height = bounds.height().toFloat()
             node.setPosition(bounds)
-            node.setRenderEffect(lens.of(width, height, radius, 16 * density, 32 * density))
+            if (!glass.isSolid)
+                node.setRenderEffect(lens.of(width, height, radius, 16 * density, 32 * density))
             edge.shader =
                 LinearGradient(
                     bounds.left.toFloat(),
                     bounds.top.toFloat(),
                     bounds.left + minOf(width, height * 2),
                     bounds.bottom.toFloat(),
-                    if (isNight) NIGHT_EDGE else DAY_EDGE,
+                    edges,
                     null,
                     Shader.TileMode.CLAMP,
                 )
@@ -222,7 +243,9 @@ class HenshinCard(private val view: View) :
             node.alpha = glass.alpha
             canvas.drawRenderNode(node)
         }
-        canvas.drawColor(if (Color.alpha(color) > CHOSEN) color else glass.surface)
+        val isChosen = Color.alpha(color) > CHOSEN
+        if (!isChosen || glass.isSolid) canvas.drawColor(glass.surface)
+        if (isChosen) canvas.drawColor(color)
         canvas.drawPath(path, edge)
         canvas.restore()
         return true
@@ -243,5 +266,7 @@ class HenshinCard(private val view: View) :
         const val CHOSEN = 200
         val NIGHT_EDGE = intArrayOf(0x5CFFFFFF, 0x14FFFFFF, 0x38FFFFFF)
         val DAY_EDGE = intArrayOf(0xE6FFFFFF.toInt(), 0x4DFFFFFF, 0xB3FFFFFF.toInt())
+        val NIGHT_SOLID_EDGE = intArrayOf(0x1FFFFFFF, 0x0AFFFFFF, 0x14FFFFFF)
+        val DAY_SOLID_EDGE = intArrayOf(0x0F0B1220, 0x0A0B1220, 0x140B1220)
     }
 }

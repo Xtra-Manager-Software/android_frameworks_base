@@ -57,6 +57,8 @@ class HenshinGlass(
     val screen: HenshinScreen? = null,
     /** The corners of the blocks. */
     val corner: Dp = corner(DEFAULT_CORNER),
+    /** Nothing is seen through the blocks, and nothing behind them is blurred. */
+    val isSolid: Boolean = false,
 ) {
     val shape = RoundedCornerShape(corner)
 
@@ -68,6 +70,9 @@ class HenshinGlass(
     companion object {
         const val DEFAULT_INTENSITY = 50
         const val DEFAULT_CORNER = 50
+        /** The setting of what the panels are made of: glass, or [SOLID]. */
+        const val MATERIAL = "henshin_panel_material"
+        const val SOLID = 1
         val BLUR = 28.dp
 
         fun corner(roundness: Int): Dp =
@@ -80,8 +85,9 @@ class HenshinGlass(
             else lerp(14.dp, 30.dp, (intensity - DEFAULT_INTENSITY) / 50f)
 
         /** The shade over the screen, on which the glass of a panel lies. */
-        fun veil(isNight: Boolean, intensity: Int): Color =
-            if (isNight) Color(0xFF090C12).copy(alpha = .40f + .18f * intensity / 100)
+        fun veil(isNight: Boolean, intensity: Int, isSolid: Boolean = false): Color =
+            if (isSolid) if (isNight) Color(0xDB07090D) else Color(0xE0E3E8F0)
+            else if (isNight) Color(0xFF090C12).copy(alpha = .40f + .18f * intensity / 100)
             else Color(0xFFF1F5FB).copy(alpha = .48f + .20f * intensity / 100)
 
         fun of(
@@ -90,9 +96,11 @@ class HenshinGlass(
             intensity: Int,
             screen: HenshinScreen? = null,
             corner: Dp = corner(DEFAULT_CORNER),
+            isSolid: Boolean = false,
         ): HenshinGlass {
             // Without a blur the things behind would make it hard to read.
             fun alpha(original: Float, clear: Float, opaque: Float): Float {
+                if (isSolid) return 1f
                 if (!isBlurred) return .96f
                 val delta = (intensity - DEFAULT_INTENSITY) / 50f
                 return original + delta * (if (delta < 0) original - clear else opaque - original)
@@ -100,15 +108,17 @@ class HenshinGlass(
             return if (isNight)
                 HenshinGlass(
                     tint = Color(0xFF11141B).copy(alpha = alpha(.58f, .36f, .92f)),
-                    rimTop = Color.White.copy(alpha = .30f),
+                    rimTop = Color.White.copy(alpha = if (isSolid) .14f else .30f),
                     rimBottom = Color.White.copy(alpha = .08f),
                     ink = Color(0xFFF2F4F8),
                     soft = Color(0xFFB4BCCB),
                     well = Color.White.copy(alpha = .10f),
                     block =
-                        if (screen != null) Color(0xFF2B3342).copy(alpha = alpha(.34f, .10f, .84f))
+                        if (isSolid) Color(0xFF222934)
+                        else if (screen != null)
+                            Color(0xFF2B3342).copy(alpha = alpha(.34f, .10f, .84f))
                         else Color.White.copy(alpha = .11f),
-                    blockRim = Color.White.copy(alpha = .16f),
+                    blockRim = Color.White.copy(alpha = if (isSolid) .09f else .16f),
                     accent = Color(0xFF2F7BE6),
                     bright = Color(0xFF63ACFF),
                     deep = Color(0xFF1D4FA6),
@@ -116,6 +126,7 @@ class HenshinGlass(
                     isNight = true,
                     screen = screen,
                     corner = corner,
+                    isSolid = isSolid,
                 )
             else
                 HenshinGlass(
@@ -126,7 +137,8 @@ class HenshinGlass(
                     soft = Color(0xFF465066),
                     well = Color(0xFF0B1220).copy(alpha = .09f),
                     block =
-                        if (screen != null) Color.White.copy(alpha = alpha(.40f, .12f, .86f))
+                        if (isSolid) Color.White
+                        else if (screen != null) Color.White.copy(alpha = alpha(.40f, .12f, .86f))
                         else Color.White.copy(alpha = .58f),
                     blockRim = Color.White.copy(alpha = .80f),
                     accent = Color(0xFF1763CF),
@@ -136,16 +148,17 @@ class HenshinGlass(
                     isNight = false,
                     screen = screen,
                     corner = corner,
+                    isSolid = isSolid,
                 )
         }
     }
 }
 
 @Composable
-fun rememberHenshinGlass(isBlurred: Boolean, intensity: Int): HenshinGlass {
+fun rememberHenshinGlass(isBlurred: Boolean, intensity: Int, isSolid: Boolean): HenshinGlass {
     val isNight = isSystemInDarkTheme()
-    return remember(isNight, isBlurred, intensity) {
-        HenshinGlass.of(isNight, isBlurred, intensity)
+    return remember(isNight, isBlurred, intensity, isSolid) {
+        HenshinGlass.of(isNight, isBlurred, intensity, isSolid = isSolid)
     }
 }
 

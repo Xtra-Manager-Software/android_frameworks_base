@@ -44,6 +44,7 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.desktop.DesktopModeRepository
 import com.android.systemui.display.data.repository.FocusedDisplayRepository
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -62,6 +63,7 @@ import dagger.Lazy
 import java.io.PrintWriter
 import javax.inject.Inject
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -301,6 +303,11 @@ constructor(
             if (!Flags.notificationShadeBlur()) {
                 blur = 0
             }
+        }
+
+        // Nothing is seen through the solid panels of HenshinOS. Waking up still blurs.
+        if (HenshinCards.isSolid && shadeModeInteractor.isDualShade) {
+            blur = min(blur, wakeAndUnlockBlurRadius.toInt())
         }
 
         if (!blurUtils.supportsBlursOnWindows()) {

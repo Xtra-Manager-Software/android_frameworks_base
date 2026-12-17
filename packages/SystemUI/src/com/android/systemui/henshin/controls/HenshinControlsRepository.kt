@@ -60,6 +60,13 @@ constructor(
             .map { it.coerceIn(0, 100) }
             .stateIn(scope, SharingStarted.Eagerly, HenshinGlass.DEFAULT_INTENSITY)
 
+    /** Whether the panels of HenshinOS are solid and not of glass. */
+    val isSolid: StateFlow<Boolean> =
+        settings
+            .intSetting(HenshinGlass.MATERIAL, 0)
+            .map { it == HenshinGlass.SOLID }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     /** From square to round. */
     val corner: StateFlow<Int> =
         settings
@@ -75,8 +82,8 @@ constructor(
     init {
         // The notifications are cards of the same shape.
         scope.launch {
-            combine(isHenshin, corner, ::Pair).collect { (isHenshin, corner) ->
-                HenshinCards.setStyle(isHenshin, corner)
+            combine(isHenshin, corner, isSolid, ::Triple).collect { (isHenshin, corner, isSolid) ->
+                HenshinCards.setStyle(isHenshin, corner, isSolid)
             }
         }
         scope.launch {
