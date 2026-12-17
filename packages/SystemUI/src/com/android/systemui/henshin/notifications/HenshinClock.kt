@@ -38,8 +38,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 /**
- * The time above the notifications. It is the one of the status bar, which grows on its way down,
- * and the day comes out below it.
+ * Visually continues the status bar clock down into the shade. The clock moves first, then grows;
+ * the day and date follow below it.
  */
 @Composable
 fun HenshinClock(
@@ -85,10 +85,10 @@ fun HenshinClock(
                     place = it.positionInWindow() + Offset(0f, it.size.height / 2f)
                 }
                 .graphicsLayer {
-                    val part = pull().coerceAtLeast(0f)
+                    val part = pull().coerceIn(0f, 1f)
                     if (part == 1f || place.isUnspecified) return@graphicsLayer
                     val small = SMALL.toPx() / TIME.toPx()
-                    val scale = small + (1f - small) * part
+                    val scale = small + (1f - small) * clockPhase(part, .4f)
                     transformOrigin = TransformOrigin(0f, .5f)
                     scaleX = scale
                     scaleY = scale
@@ -102,12 +102,18 @@ fun HenshinClock(
             15.sp,
             FontWeight.Medium,
             Modifier.graphicsLayer {
-                val part = pull()
-                alpha = ((part - .4f) / .6f).coerceIn(0f, 1f)
+                val part = clockPhase(pull(), .6f)
+                alpha = part
                 translationY = -(1f - part) * 28.dp.toPx()
             },
         )
     }
+}
+
+/** Keeps a reversed drag on the same path, with no separate animation to catch up. */
+private fun clockPhase(pull: Float, start: Float): Float {
+    val part = ((pull - start) / (1f - start)).coerceIn(0f, 1f)
+    return part * part * (3f - 2f * part)
 }
 
 private val TIME = 46.dp
