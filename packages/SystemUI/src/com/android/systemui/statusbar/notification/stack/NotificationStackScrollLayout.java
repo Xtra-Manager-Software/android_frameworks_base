@@ -7015,7 +7015,7 @@ public class NotificationStackScrollLayout
      * one moves as the player above it does, however low the two are.
      */
     private boolean drawPulledChild(Canvas canvas, View child, long drawingTime) {
-        final View first = getFirstChildNotGone();
+        final View first = getFirstChildNotGoneInternal();
         final float top = first == null ? 0 : first.getTranslationY();
         final float way = Math.min(PanelPull.cardsWay(getContext()), .4f * top)
                 + .4f * (child.getTranslationY() - top);
