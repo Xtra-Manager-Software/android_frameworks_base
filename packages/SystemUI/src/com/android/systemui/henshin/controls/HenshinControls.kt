@@ -139,12 +139,12 @@ fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean
     val intensity by repository.glassIntensity.collectAsStateWithLifecycle()
     val roundness by repository.corner.collectAsStateWithLifecycle()
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
-    val isSolid by repository.isSolid.collectAsStateWithLifecycle()
+    val isSolid = isPanelSolid(repository, isBlurred)
     val isNight = isSystemInDarkTheme()
     val screen =
         rememberHenshinScreen(
             repository.screenCapture,
-            isWanted = isHenshin && isBlurred && !isSolid,
+            isWanted = isHenshin && !isSolid,
             HenshinGlass.frost(intensity),
         )
     return remember(intensity, isNight, isBlurred, screen, roundness, isSolid) {
@@ -153,33 +153,36 @@ fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean
     }
 }
 
+/** Glass needs a blur, which Android takes away to save power. Until then it is solid too. */
+@Composable
+private fun isPanelSolid(repository: HenshinControlsRepository, isBlurred: Boolean): Boolean {
+    val isSolid by repository.isSolid.collectAsStateWithLifecycle()
+    return isSolid || !isBlurred
+}
+
 /** Whether the shade over the screen is drawn, which solid panels need without a blur too. */
 @Composable
 fun hasHenshinScrim(repository: HenshinControlsRepository, isBlurred: Boolean): Boolean {
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
-    val isSolid by repository.isSolid.collectAsStateWithLifecycle()
-    return isBlurred || isHenshin && isSolid
+    return isBlurred || isHenshin
 }
 
 /**
- * The sheet of both panels, which slide past each other. Over a scrim there is none, so that the
+ * The sheet of both panels, which slide past each other. Those of HenshinOS have none, so that the
  * screen is seen through the glass.
  */
 @Composable
 fun henshinPanelColor(repository: HenshinControlsRepository, isBlurred: Boolean): Color {
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
-    if (!isHenshin) return OverlayShade.Colors.panelBackground(isBlurred)
-    val isNight = isSystemInDarkTheme()
-    return if (hasHenshinScrim(repository, isBlurred)) Color.Transparent
-    else remember(isNight) { HenshinGlass.of(isNight, false, HenshinGlass.DEFAULT_INTENSITY).tint }
+    return if (isHenshin) Color.Transparent else OverlayShade.Colors.panelBackground(isBlurred)
 }
 
 /** The shade over the whole screen while a panel is open. */
 @Composable
-fun henshinScrimColor(repository: HenshinControlsRepository): Color {
+fun henshinScrimColor(repository: HenshinControlsRepository, isBlurred: Boolean): Color {
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
     val intensity by repository.glassIntensity.collectAsStateWithLifecycle()
-    val isSolid by repository.isSolid.collectAsStateWithLifecycle()
+    val isSolid = isPanelSolid(repository, isBlurred)
     return if (isHenshin) HenshinGlass.veil(isSystemInDarkTheme(), intensity, isSolid)
     else OverlayShade.Colors.ScrimBackground
 }

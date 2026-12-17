@@ -206,7 +206,7 @@ constructor(
             enableTransparency = hasHenshinScrim(henshinControls, viewModel.isTransparencyEnabled),
             modifier = modifier.blur(with(LocalDensity.current) { animatedBlurRadiusPx.toDp() }),
             panelColor = henshinPanelColor(henshinControls, viewModel.isTransparencyEnabled),
-            scrimColor = henshinScrimColor(henshinControls),
+            scrimColor = henshinScrimColor(henshinControls, viewModel.isTransparencyEnabled),
             centeredWidth = HENSHIN_MIDDLE.takeIf { isWide },
             onScrimClicked = viewModel::onScrimClicked,
             onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },

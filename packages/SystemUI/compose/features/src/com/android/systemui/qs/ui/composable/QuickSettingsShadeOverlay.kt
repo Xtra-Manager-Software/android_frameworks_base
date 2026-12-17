@@ -233,7 +233,8 @@ constructor(
                     hasHenshinScrim(henshinControls, contentViewModel.isTransparencyEnabled),
                 panelColor =
                     henshinPanelColor(henshinControls, contentViewModel.isTransparencyEnabled),
-                scrimColor = henshinScrimColor(henshinControls),
+                scrimColor =
+                    henshinScrimColor(henshinControls, contentViewModel.isTransparencyEnabled),
                 fillsWidth =
                     isWideHenshin(henshinControls) &&
                         !quickSettingsContainerViewModel.editModeViewModel.isEditing
