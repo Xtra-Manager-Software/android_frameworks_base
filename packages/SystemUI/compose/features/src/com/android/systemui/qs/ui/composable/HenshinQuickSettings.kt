@@ -14,9 +14,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -35,6 +37,7 @@ import com.android.systemui.henshin.controls.HenshinControlsEditor
 import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
+import com.android.systemui.henshin.glass.HENSHIN_MIDDLE
 import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
@@ -43,6 +46,8 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsSceneContentViewModel
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.ui.composable.HenshinShadeHeader
 import com.android.systemui.shade.ui.composable.Shade
+import com.android.systemui.shade.ui.composable.WideShade
+import com.android.systemui.shade.ui.composable.isWideCombined
 import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 
 /** The blocks begin below the time. */
@@ -78,14 +83,20 @@ internal fun ContentScope.HenshinQuickSettings(
             if (isEditing) {
                 val statusBar =
                     with(LocalDensity.current) { headerViewModel.statusBarHeightPx.toDp() }
-                HenshinControlsEditor(
-                    controls,
-                    glass,
-                    side = SIDE,
-                    top = statusBar,
-                    Modifier.fillMaxSize(),
-                    isList = true,
-                )
+                Box(contentAlignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize()) {
+                    HenshinControlsEditor(
+                        controls,
+                        glass,
+                        side = SIDE,
+                        top = statusBar,
+                        Modifier.fillMaxHeight()
+                            .then(
+                                if (isWideCombined()) Modifier.width(HENSHIN_MIDDLE)
+                                else Modifier.fillMaxWidth()
+                            ),
+                        isList = true,
+                    )
+                }
             } else {
                 List(viewModel, headerViewModel, controls, glass, isOpen)
             }
@@ -110,6 +121,34 @@ private fun ContentScope.List(
         layoutState.isIdle(Scenes.QuickSettings) ||
             layoutState.isTransitioning(from = Scenes.QuickSettings)
     LaunchedEffectWithLifecycle(isScrollable) { if (!isScrollable) scrollState.scrollTo(0) }
+    val blocks =
+        @Composable { modifier: Modifier ->
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier =
+                    modifier
+                        .element(QuickSettings.Elements.QuickSettingsContent)
+                        .thenIf(isScrollable) {
+                            Modifier.disableSwipesWhenScrolling().verticalScroll(scrollState)
+                        }
+                        .sysuiResTag("expanded_qs_scroll_view"),
+            ) {
+                HenshinControls(
+                    controls,
+                    glass,
+                    SIDE,
+                    isListening = { isOpen },
+                    Modifier.padding(horizontal = SIDE),
+                    pull = pull,
+                )
+            }
+        }
+    if (isWideCombined()) {
+        WideShade(headerViewModel, toolbar, glass, pull, hasEdit = true) {
+            blocks(Modifier.fillMaxSize())
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         HenshinShadeHeader(
             headerViewModel,
@@ -119,25 +158,6 @@ private fun ContentScope.List(
             hasEdit = true,
             Modifier.element(Shade.Elements.ShadeHeader),
         )
-        Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier =
-                Modifier.weight(1f)
-                    .fillMaxWidth()
-                    .element(QuickSettings.Elements.QuickSettingsContent)
-                    .thenIf(isScrollable) {
-                        Modifier.disableSwipesWhenScrolling().verticalScroll(scrollState)
-                    }
-                    .sysuiResTag("expanded_qs_scroll_view"),
-        ) {
-            HenshinControls(
-                controls,
-                glass,
-                SIDE,
-                isListening = { isOpen },
-                Modifier.padding(horizontal = SIDE),
-                pull = pull,
-            )
-        }
+        blocks(Modifier.weight(1f).fillMaxWidth())
     }
 }

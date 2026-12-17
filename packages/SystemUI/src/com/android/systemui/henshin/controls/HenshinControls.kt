@@ -308,7 +308,7 @@ internal fun BrightnessBlock(
 }
 
 @Composable
-private fun VolumeBlock(
+internal fun VolumeBlock(
     viewModel: AudioStreamSliderViewModel,
     size: ControlSize,
     glass: HenshinGlass,

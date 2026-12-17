@@ -37,6 +37,12 @@ val HENSHIN_MIDDLE = 412.dp
  * views of their own, which are made in many places, so they ask here and not in a constructor.
  */
 object HenshinCards {
+    /** A column of [HENSHIN_MIDDLE], with what is around the cards on both sides or before it. */
+    enum class Place {
+        MIDDLE,
+        END,
+    }
+
     /** What the cards bend, for as long as the panel with the notifications is open. */
     class Glass(
         val picture: Bitmap?,
@@ -73,10 +79,10 @@ object HenshinCards {
     var isSolid = false
         private set
 
-    private val centered = MutableStateFlow(false)
+    private val place = MutableStateFlow<Place?>(null)
 
-    /** Whether the notifications are in the middle of a phone that lies on its side. */
-    val isCentered = centered.asStateFlow()
+    /** Where the notifications are on a phone that lies on its side, or null if Android decides. */
+    val placeFlow = place.asStateFlow()
 
     private var corner = HenshinGlass.corner(HenshinGlass.DEFAULT_CORNER)
 
@@ -95,8 +101,8 @@ object HenshinCards {
         listeners.toList().forEach { it.onGlassChange() }
     }
 
-    fun setCentered(isCentered: Boolean) {
-        centered.value = isCentered
+    fun setPlace(place: Place?) {
+        this.place.value = place
     }
 
     fun setStyle(isOn: Boolean, roundness: Int, isSolid: Boolean) {

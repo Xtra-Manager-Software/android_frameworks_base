@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.henshin.shade.PanelPull
@@ -40,9 +41,13 @@ import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.res.R
 
-private val SPACE = 12.dp
-private val CARD = 72.dp
-private val BAR = 56.dp
+/** The heights of the lines, and the [space] between them. */
+private class Heights(val space: Dp, val card: Dp, val bar: Dp)
+
+private val HIGH = Heights(12.dp, 72.dp, 56.dp)
+private val LOW = Heights(10.dp, 64.dp, 48.dp)
+/** A tile in the [LOW] lines. Otherwise it is as high as it is wide. */
+private val LOW_TILE = 56.dp
 /** How many tiles are in the line. */
 private const val TILES = 5
 
@@ -51,6 +56,8 @@ private const val TILES = 5
  * tiles of the user and the brightness.
  *
  * @param pull how far the panel is open
+ * @param isLow whether they are beside the notifications, on a phone on its side. There is room for
+ *   the volume then, which otherwise only the second pull has.
  */
 @Composable
 fun HenshinQuickControls(
@@ -59,36 +66,50 @@ fun HenshinQuickControls(
     isListening: () -> Boolean,
     modifier: Modifier = Modifier,
     pull: () -> Float = { 1f },
+    isLow: Boolean = false,
 ) {
+    val heights = if (isLow) LOW else HIGH
     val wifi = viewModel.wifi
     val cellular = viewModel.cellular
     val bluetooth = viewModel.bluetooth
     val tiles = viewModel.firstTiles
     TileListener(listOfNotNull(wifi, cellular, bluetooth) + tiles, isListening)
-    Column(verticalArrangement = Arrangement.spacedBy(SPACE), modifier = modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(heights.space), modifier = modifier) {
         Line(pull, 0f) {
-            if (wifi != null) LinkCard(wifi, glass)
-            MobileCard(cellular, bluetooth, glass)
+            if (wifi != null) LinkCard(wifi, glass, heights.card)
+            MobileCard(cellular, bluetooth, glass, heights.card)
         }
         if (tiles.isNotEmpty()) {
             Line(pull, .2f) {
                 for (tile in tiles) key(tile.spec) {
-                    Box(Modifier.weight(1f).aspectRatio(1f)) {
-                        TileBlock(
-                            tile,
-                            ControlSize(ControlsLayout.CELL, ControlsLayout.CELL),
-                            glass,
-                        )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f)) {
+                        Box(
+                            if (isLow) Modifier.size(LOW_TILE)
+                            else Modifier.fillMaxWidth().aspectRatio(1f)
+                        ) {
+                            TileBlock(
+                                tile,
+                                ControlSize(ControlsLayout.CELL, ControlsLayout.CELL),
+                                glass,
+                            )
+                        }
                     }
                 }
                 repeat(TILES - tiles.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         Line(pull, .4f) {
-            Box(Modifier.weight(1f).height(BAR)) {
+            Box(Modifier.weight(1f).height(heights.bar)) {
                 BrightnessBlock(viewModel.brightness, ControlSize(ControlsLayout.COLUMNS, 2), glass)
             }
-            AutoButton(viewModel.brightness, glass)
+            AutoButton(viewModel.brightness, glass, heights.bar)
+        }
+        if (isLow) {
+            Line(pull, .6f) {
+                Box(Modifier.weight(1f).height(heights.bar)) {
+                    VolumeBlock(viewModel.volume, ControlSize(ControlsLayout.COLUMNS, 2), glass)
+                }
+            }
         }
     }
 }
@@ -97,7 +118,7 @@ fun HenshinQuickControls(
 @Composable
 private fun Line(pull: () -> Float, at: Float, content: @Composable RowScope.() -> Unit) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(SPACE),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier.fillMaxWidth().graphicsLayer {
@@ -110,8 +131,8 @@ private fun Line(pull: () -> Float, at: Float, content: @Composable RowScope.() 
 }
 
 @Composable
-private fun RowScope.LinkCard(tile: TileViewModel, glass: HenshinGlass) {
-    Box(Modifier.weight(1f).height(CARD)) {
+private fun RowScope.LinkCard(tile: TileViewModel, glass: HenshinGlass, height: Dp) {
+    Box(Modifier.weight(1f).height(height)) {
         TileBlock(tile, ControlSize(2 * ControlsLayout.CELL, ControlsLayout.CELL), glass)
     }
 }
@@ -122,21 +143,22 @@ private fun RowScope.MobileCard(
     cellular: TileViewModel?,
     bluetooth: TileViewModel?,
     glass: HenshinGlass,
+    height: Dp,
 ) {
     val isOff = cellular?.let { rememberTileState(it).first.isOff } ?: true
     val tile = (if (isOff) bluetooth ?: cellular else cellular) ?: return
-    key(tile.spec) { LinkCard(tile, glass) }
+    key(tile.spec) { LinkCard(tile, glass, height) }
 }
 
 @Composable
-private fun AutoButton(viewModel: BrightnessSliderViewModel, glass: HenshinGlass) {
+private fun AutoButton(viewModel: BrightnessSliderViewModel, glass: HenshinGlass, size: Dp) {
     val isOn = viewModel.autoMode
     val name = stringResource(R.string.henshin_auto_brightness)
     val ground by animateColorAsState(if (isOn) glass.accent else glass.block, label = "auto")
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            Modifier.size(BAR)
+            Modifier.size(size)
                 .block(glass) { ground }
                 .clickable(role = Role.Switch, onClick = viewModel::onIconClick)
                 .semantics {

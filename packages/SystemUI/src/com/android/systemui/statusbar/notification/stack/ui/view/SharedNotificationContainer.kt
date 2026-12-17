@@ -31,7 +31,7 @@ import androidx.constraintlayout.widget.ConstraintSet.VERTICAL
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.SharedNotificationContainerViewModel.HorizontalPosition
-import com.android.systemui.statusbar.notification.stack.ui.viewmodel.SharedNotificationContainerViewModel.HorizontalPosition.Center
+import com.android.systemui.statusbar.notification.stack.ui.viewmodel.SharedNotificationContainerViewModel.HorizontalPosition.Column
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.SharedNotificationContainerViewModel.HorizontalPosition.EdgeToMiddle
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.SharedNotificationContainerViewModel.HorizontalPosition.MiddleToEdge
 
@@ -96,9 +96,9 @@ class SharedNotificationContainer(context: Context, attrs: AttributeSet?) :
                         // parent width.
                         constraintSet.setHorizontalBias(nsslId, /* bias= */ 1f)
                     }
-                    is Center -> {
+                    is Column -> {
                         constrainMaxWidth(nsslId, horizontalPosition.width)
-                        constraintSet.setHorizontalBias(nsslId, /* bias= */ 0.5f)
+                        constraintSet.setHorizontalBias(nsslId, horizontalPosition.bias)
                     }
                     else -> Unit
                 }

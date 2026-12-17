@@ -21,6 +21,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.View
 import android.view.WindowInsets.Type.defaultVisible
+import android.view.WindowInsets.Type.displayCutout
+import android.view.WindowInsets.Type.systemBars
 import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.Alignment
 import com.android.app.tracing.coroutines.flow.flowName
@@ -302,8 +304,8 @@ constructor(
                     shadeModeInteractor.shadeMode,
                     shadeModeInteractor.isFullWidthShade,
                     configurationInteractor.onAnyConfigurationChange,
-                    HenshinCards.isCentered,
-                ) { horizontalAlignment, shadeMode, isFullWidthShade, _, isCentered ->
+                    HenshinCards.placeFlow,
+                ) { horizontalAlignment, shadeMode, isFullWidthShade, _, place ->
                     with(context.resources) {
                         val marginHorizontal =
                             getDimensionPixelSize(
@@ -348,12 +350,19 @@ constructor(
                                 Int.MAX_VALUE
                             }
 
-                        if (isCentered) {
+                        if (place != null) {
+                            val isAtEnd = place == HenshinCards.Place.END
+                            val isRtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                            val insets = getInsetsOf(context, systemBars() or displayCutout())
                             return@combine ConfigurationBasedDimensions(
-                                HorizontalPosition.Center((HENSHIN_MIDDLE.value * displayMetrics.density).roundToInt()),
+                                HorizontalPosition.Column(
+                                    (HENSHIN_MIDDLE.value * displayMetrics.density).roundToInt(),
+                                    bias = if (isAtEnd) 1f else .5f,
+                                ),
                                 marginStart = 0,
                                 marginTop = 0,
-                                marginEnd = 0,
+                                marginEnd =
+                                    if (!isAtEnd) 0 else if (isRtl) insets.left else insets.right,
                                 marginBottom =
                                     getDimensionPixelSize(R.dimen.notification_panel_margin_bottom),
                             )
@@ -1237,8 +1246,8 @@ constructor(
          */
         data class MiddleToEdge(val maxWidth: Int = Int.MAX_VALUE) : HorizontalPosition
 
-        /** The container is in the middle of the screen, and has this width. */
-        data class Center(val width: Int) : HorizontalPosition
+        /** The container has this width, and is at this part of the screen, from start to end. */
+        data class Column(val width: Int, val bias: Float) : HorizontalPosition
     }
 
     companion object {

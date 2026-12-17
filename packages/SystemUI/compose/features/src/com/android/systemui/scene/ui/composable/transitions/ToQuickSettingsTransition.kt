@@ -26,6 +26,7 @@ import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsScene
+import com.android.systemui.shade.ui.composable.HenshinShade
 import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
@@ -34,7 +35,10 @@ fun TransitionBuilder.toQuickSettingsSceneTransition(durationScale: Double = 1.0
     if (HenshinCards.isOn) {
         spec = spring(dampingRatio = .84f, stiffness = 300f)
         fractionRange(end = .75f) { fade(Shade.Elements.BackgroundScrim) }
-        fractionRange(end = .35f) { fade(Shade.Elements.ShadeHeader) }
+        fractionRange(end = .35f) {
+            fade(Shade.Elements.ShadeHeader)
+            fade(HenshinShade.Elements.Title)
+        }
         return
     }
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())

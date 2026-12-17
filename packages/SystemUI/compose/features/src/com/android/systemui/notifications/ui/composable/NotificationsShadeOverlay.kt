@@ -183,8 +183,8 @@ constructor(
         // On a phone on its side they are in the middle, the time left and the buttons right.
         val isWide = isWideHenshin(henshinControls)
         DisposableEffect(isWide) {
-            HenshinCards.setCentered(isWide)
-            onDispose { HenshinCards.setCentered(false) }
+            HenshinCards.setPlace(HenshinCards.Place.MIDDLE.takeIf { isWide })
+            onDispose { HenshinCards.setPlace(null) }
         }
         val pull = rememberPanelPull(key)
         var clockHeight by remember { mutableIntStateOf(0) }
