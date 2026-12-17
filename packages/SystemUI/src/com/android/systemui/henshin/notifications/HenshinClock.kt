@@ -7,6 +7,7 @@ package com.android.systemui.henshin.notifications
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
@@ -76,16 +77,20 @@ fun HenshinClock(
     ) {
         // It is large enough for everyone.
         val size = with(LocalDensity.current) { TIME.toSp() }
-        Text(
-            time.format(now),
-            glass.ink,
-            size,
-            FontWeight.Medium,
+        // Measure outside the transformed layer so a drag cannot move its own target.
+        Box(
             Modifier.onGloballyPositioned {
-                    place = it.positionInWindow() + Offset(0f, it.size.height / 2f)
-                }
-                .graphicsLayer {
+                place = it.positionInWindow() + Offset(0f, it.size.height / 2f)
+            }
+        ) {
+            Text(
+                time.format(now),
+                glass.ink,
+                size,
+                FontWeight.Medium,
+                Modifier.graphicsLayer {
                     val part = pull().coerceIn(0f, 1f)
+                    alpha = (part / .08f).coerceIn(0f, 1f)
                     if (part == 1f || place.isUnspecified) return@graphicsLayer
                     val small = SMALL.toPx() / TIME.toPx()
                     val scale = small + (1f - small) * clockPhase(part, .4f)
@@ -95,7 +100,8 @@ fun HenshinClock(
                     translationX = (START.toPx() - place.x) * (1f - part)
                     translationY = (statusBarHeight / 2f - place.y) * (1f - part)
                 },
-        )
+            )
+        }
         Text(
             date.format(now),
             glass.soft,
