@@ -31,7 +31,10 @@ import com.android.systemui.qs.panels.ui.compose.toolbar.SecurityInfo
 import com.android.systemui.qs.panels.ui.compose.toolbar.ToolbarTextFeedback
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 
-private val BUTTON = 42.dp
+internal val BUTTON = 42.dp
+
+/** Between the line of buttons and the blocks. */
+val HENSHIN_TOOLBAR_GAP = 14.dp
 
 /** The line above the blocks: the pencil on the left, the power menu and Settings on the right. */
 @Composable

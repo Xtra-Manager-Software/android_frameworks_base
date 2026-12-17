@@ -33,10 +33,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,11 +57,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -69,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,12 +84,21 @@ import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.SmallTileContent
 import com.android.systemui.res.R
 import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Moves, resizes, adds and removes the blocks of the control center. */
+/**
+ * Moves, resizes, adds and removes the blocks of the control center.
+ *
+ * @param top the space above the buttons. With it the blocks are where they are in the panel, and
+ *   the pages are the same.
+ */
 @Composable
 fun HenshinControlsEditor(
     viewModel: HenshinControlsViewModel,
     glass: HenshinGlass,
+    side: Dp,
+    top: Dp,
     modifier: Modifier = Modifier,
 ) {
     val editMode = viewModel.editMode
@@ -98,71 +113,48 @@ fun HenshinControlsEditor(
     val known by editMode.tiles.collectAsStateWithLifecycle(emptyList())
     val removable =
         known.filter { it.isRemovable }.map { it.tileSpec.spec } + ControlsLayout.SPECIAL
+    val pages = remember { PagesState() }
 
-    Column(modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp),
-        ) {
-            TextButton(R.string.henshin_edit_reset, glass, onClick = viewModel::reset)
-            Spacer(Modifier.width(8.dp))
-            TextButton(
-                R.string.henshin_edit_undo,
-                glass,
-                isEnabled = viewModel.canUndo,
-                onClick = viewModel::undo,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(R.string.henshin_edit_done, glass, isFilled = true) {
-                editMode.stopEditing()
-            }
-        }
-        // A phone on its side needs the room for the blocks.
-        if (LocalConfiguration.current.screenHeightDp >= 480) {
-            Line(stringResource(R.string.henshin_edit_hint), glass.soft, 12.sp, lines = 2)
-            Spacer(Modifier.height(12.dp))
-        }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            if (isAdding) {
-                Choices(viewModel, glass)
-            } else {
-                Spacer(Modifier.height(8.dp))
-                EditGrid(viewModel, glass, removable.toSet())
-            }
-            Spacer(Modifier.height(12.dp))
-        }
+    Column(modifier.padding(horizontal = side)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(top = top)
+                    .height(dimensionResource(R.dimen.overlay_qs_layout_toolbar_height)),
         ) {
             if (isAdding) {
-                TextButton(
-                    R.string.henshin_edit_done,
-                    glass,
-                    icon = R.drawable.ic_check,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    isAdding = false
-                }
+                Line(stringResource(R.string.henshin_edit_add), glass.ink, 18.sp, FontWeight.Medium)
             } else {
-                TextButton(
-                    R.string.henshin_edit_add,
-                    glass,
-                    icon = R.drawable.ic_add,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    isAdding = true
-                }
-                TextButton(
-                    R.string.henshin_edit_tidy,
-                    glass,
-                    icon = R.drawable.ic_expand_more_rounded,
-                    modifier = Modifier.weight(1f),
-                ) {
+                RoundButton(R.drawable.ic_add, R.string.henshin_edit_add, glass) { isAdding = true }
+                RoundButton(R.drawable.ic_henshin_tidy, R.string.henshin_edit_tidy, glass) {
                     viewModel.change(viewModel.layout.tidy())
                 }
+                RoundButton(
+                    R.drawable.ic_henshin_undo,
+                    R.string.henshin_edit_undo,
+                    glass,
+                    isEnabled = viewModel.canUndo,
+                    onClick = viewModel::undo,
+                )
+                RoundButton(
+                    R.drawable.ic_henshin_reset,
+                    R.string.henshin_edit_reset,
+                    glass,
+                    onClick = viewModel::reset,
+                )
             }
+            Spacer(Modifier.weight(1f))
+            DoneButton(glass) { if (isAdding) isAdding = false else editMode.stopEditing() }
         }
+        Spacer(Modifier.height(HENSHIN_TOOLBAR_GAP))
+        if (isAdding)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Choices(viewModel, glass)
+                Spacer(Modifier.height(12.dp))
+            }
+        else EditGrid(viewModel, glass, side, pages, removable.toSet())
     }
 }
 
@@ -170,19 +162,25 @@ fun HenshinControlsEditor(
 private fun EditGrid(
     viewModel: HenshinControlsViewModel,
     glass: HenshinGlass,
+    side: Dp,
+    pages: PagesState,
     removable: Set<String>,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val layout = viewModel.layout
     val now by rememberUpdatedState(layout)
     // While a finger moves something, the grid already shows how it would be.
     var preview by remember { mutableStateOf<ControlsLayout?>(null) }
     var held by remember { mutableStateOf<HeldBlock?>(null) }
-    var unit by remember { mutableStateOf(1f) }
-    val shown = preview ?: layout
+    var resized by remember { mutableStateOf<String?>(null) }
+    // The places at the beginning of a move, so that it does not depend on what it changes.
+    var start by remember { mutableStateOf<ControlPlaces?>(null) }
+    /** At which edge the finger waits for the next page: -1 is left and 1 is right. */
+    var edge by remember { mutableIntStateOf(0) }
 
-    TileListener(shown.blocks.mapNotNull { viewModel.tile(it.id) } + viewModel.links) { true }
+    TileListener(layout.blocks.mapNotNull { viewModel.tile(it.id) } + viewModel.links) { true }
 
     fun show(next: ControlsLayout) {
         if (next == (preview ?: now)) return
@@ -190,28 +188,62 @@ private fun EditGrid(
         preview = next
     }
 
-    fun drop() {
-        preview?.let(viewModel::change)
-        held = null
-        preview = null
+    fun move() {
+        val block = held ?: return
+        val places = start ?: return
+        val page = pages.page.coerceAtMost(places.pages.lastIndex)
+        show(places.dropped(block.id, page, block.x - pages.inset, block.y))
     }
 
-    val empty = glass.soft.copy(alpha = .22f)
-    ControlGrid(
+    fun change(next: ControlsLayout, id: String) {
+        viewModel.change(next)
+        // It can be on another page now.
+        val page = pages.placesOf(next)?.get(id)?.page ?: return
+        if (page != pages.page) scope.launch { pages.show(page) }
+    }
+
+    fun drop() {
+        val id = held?.id ?: resized
+        val next = preview
+        edge = 0
+        if (id != null && next != null) change(next, id)
+        held = null
+        resized = null
+        preview = null
+        start = null
+    }
+
+    /** The page, for which the finger waits. */
+    fun nextPage(): Int? {
+        if (edge == 0) return null
+        val next = pages.page + if (pages.isRtl) -edge else edge
+        return next.takeIf { it in 0 until pages.count }
+    }
+
+    LaunchedEffect(edge) {
+        while (true) {
+            val next = nextPage() ?: break
+            delay(700)
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            pages.show(next)
+            move()
+        }
+    }
+
+    val shown = preview ?: layout
+    ControlPages(
+        viewModel,
         shown,
+        glass,
+        side,
         // The corners of the blocks at the edge are where the back gesture starts.
-        Modifier.systemGestureExclusion()
-            .onSizeChanged {
-                unit = (it.width + with(density) { GAP.toPx() }) / ControlsLayout.COLUMNS
-            }
-            .drawBehind {
-                val half = (ControlsLayout.CELL * unit - GAP.toPx()) / 2
-                for ((x, y) in shown.empties) {
-                    drawCircle(empty, 3.dp.toPx(), Offset(x * unit + half, y * unit + half))
-                }
-            },
-        held,
-    ) { block ->
+        Modifier.systemGestureExclusion(),
+        state = pages,
+        held = held,
+        kept = resized,
+        empty = glass.soft.copy(alpha = .22f),
+        note = stringResource(R.string.henshin_edit_hint).takeIf { preview == null },
+    ) { block, place ->
         val isHeld = held?.id == block.id
         val lift by animateFloatAsState(if (isHeld) 1.05f else 1f, label = "lift")
         val name = nameOf(viewModel, block.id)
@@ -224,7 +256,7 @@ private fun EditGrid(
 
         fun nextSize() {
             val next = sizes[(sizes.indexOf(block.size) + 1) % sizes.size]
-            viewModel.change(now.resized(block.id, next))
+            change(now.resized(block.id, next), block.id)
         }
 
         Box(
@@ -250,13 +282,13 @@ private fun EditGrid(
                             )
                             add(
                                 CustomAccessibilityAction(up) {
-                                    viewModel.change(now.moved(block.id, block.x, now.above(block)))
+                                    change(now.moved(block.id, block.x, now.above(block)), block.id)
                                     true
                                 }
                             )
                             add(
                                 CustomAccessibilityAction(down) {
-                                    viewModel.change(now.moved(block.id, block.x, now.below(block)))
+                                    change(now.moved(block.id, block.x, now.below(block)), block.id)
                                     true
                                 }
                             )
@@ -270,59 +302,86 @@ private fun EditGrid(
                         }
                     }
                     .pointerInput(block.id) {
-                        var start = block
+                        var first = HeldBlock(block.id, 0f, 0f)
+                        var finger = 0f
                         var way = Offset.Zero
+                        val near = 36.dp.toPx()
                         detectDragGesturesAfterLongPress(
-                            onDragStart = {
+                            onDragStart = { at ->
+                                val places = pages.placesOf(now)
+                                val from =
+                                    places?.get(block.id) ?: return@detectDragGesturesAfterLongPress
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                start = now[block.id] ?: block
+                                first = HeldBlock(block.id, from.x + pages.inset, from.y)
+                                finger = first.x + at.x
                                 way = Offset.Zero
-                                held = HeldBlock(start.id, start.x.toFloat(), start.y.toFloat())
+                                start = places
+                                held = first
                             },
                             onDragEnd = ::drop,
                             onDragCancel = ::drop,
                         ) { change, by ->
                             change.consume()
+                            if (held == null) return@detectDragGesturesAfterLongPress
                             way += by
-                            val x = start.x + way.x / unit
-                            val y = start.y + way.y / unit
-                            held = HeldBlock(start.id, x, y)
-                            val (left, top) = now.snapped(start.id, x, y)
-                            show(now.moved(start.id, left, top))
+                            held = first.copy(x = first.x + way.x, y = first.y + way.y)
+                            edge =
+                                when {
+                                    finger + way.x < near -> -1
+                                    finger + way.x > pages.stride - near -> 1
+                                    else -> 0
+                                }
+                            // The others stay where they are until it is there.
+                            if (nextPage() == null) move()
                         }
                     }
             )
-            if (isRemovable)
-                Badge(glass, remove, Modifier.align(Alignment.TopStart)) {
-                    viewModel.remove(block.id)
-                }
-            // The name of a small tile is below its corner.
-            val hasName =
-                block.id !in ControlsLayout.SPECIAL && block.size.height > ControlsLayout.CELL
-            val below = if (hasName) with(density) { unit.toDp() } else 0.dp
-            Handle(
-                glass,
-                Modifier.align(Alignment.BottomEnd).offset(y = -below).pointerInput(block.id) {
-                    var start = block
-                    var way = Offset.Zero
-                    detectDragGestures(
-                        onDragStart = {
-                            start = now[block.id] ?: block
-                            way = Offset.Zero
-                        },
-                        onDragEnd = ::drop,
-                        onDragCancel = ::drop,
-                    ) { change, by ->
-                        change.consume()
-                        way += by
-                        val width = start.size.width + way.x / unit
-                        val height = start.size.height + way.y / unit
-                        val size = sizes.minBy { abs(it.width - width) + abs(it.height - height) }
-                        show(now.resized(start.id, size))
+            CompositionLocalProvider(LocalViewConfiguration provides exactTouch()) {
+                if (isRemovable)
+                    Badge(glass, remove, Modifier.align(Alignment.TopStart)) {
+                        viewModel.remove(block.id)
                     }
-                },
-                ::nextSize,
-            )
+                // The name of a small tile is below its corner.
+                val below = with(density) { (place.height - place.width).toDp() }
+                Handle(
+                    glass,
+                    Modifier.align(Alignment.BottomEnd)
+                        .offset(y = if (block.hasName) -below else 0.dp)
+                        .pointerInput(block.id) {
+                            var from = block
+                            var way = Offset.Zero
+                            detectDragGestures(
+                                onDragStart = {
+                                    from = now[block.id] ?: block
+                                    way = Offset.Zero
+                                    resized = block.id
+                                },
+                                onDragEnd = ::drop,
+                                onDragCancel = ::drop,
+                            ) { change, by ->
+                                change.consume()
+                                way += by
+                                val width = from.size.width + way.x / pages.unit
+                                val height = from.size.height + way.y / pages.unit
+                                val size =
+                                    sizes.minBy { abs(it.width - width) + abs(it.height - height) }
+                                show(now.resized(from.id, size))
+                            }
+                        },
+                    ::nextSize,
+                )
+            }
+        }
+    }
+}
+
+/** Otherwise the corners of a small tile reach over its middle, at which it is moved. */
+@Composable
+private fun exactTouch(): ViewConfiguration {
+    val usual = LocalViewConfiguration.current
+    return remember(usual) {
+        object : ViewConfiguration by usual {
+            override val minimumTouchTargetSize = DpSize.Zero
         }
     }
 }
@@ -368,7 +427,7 @@ private fun Handle(glass: HenshinGlass, modifier: Modifier, onClick: () -> Unit)
     Box(
         modifier
             .offset(6.dp, 6.dp)
-            .size(40.dp)
+            .size(34.dp)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .clearAndSetSemantics {}
             .drawBehind {
@@ -514,33 +573,39 @@ private fun SearchField(
 }
 
 @Composable
-private fun TextButton(
+private fun RoundButton(
+    @DrawableRes icon: Int,
     @StringRes label: Int,
     glass: HenshinGlass,
-    modifier: Modifier = Modifier,
-    isFilled: Boolean = false,
     isEnabled: Boolean = true,
-    @DrawableRes icon: Int? = null,
     onClick: () -> Unit,
 ) {
-    val color = if (isFilled) Color.White else glass.ink
-    val shown = if (isEnabled) color else color.copy(alpha = .38f)
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier =
-            modifier
-                .height(if (icon == null) 38.dp else BUTTON)
-                .block(glass) { if (isFilled) glass.accent else glass.block }
-                .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp),
+            Modifier.size(BUTTON)
+                .block(glass)
+                .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick),
     ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp), shown)
-            Spacer(Modifier.width(8.dp))
-        }
-        Line(stringResource(label), shown, 14.sp, FontWeight.Medium)
+        Icon(
+            painterResource(icon),
+            stringResource(label),
+            Modifier.size(22.dp),
+            if (isEnabled) glass.ink else glass.ink.copy(alpha = .38f),
+        )
     }
 }
 
-private val BUTTON: Dp = 46.dp
+@Composable
+private fun DoneButton(glass: HenshinGlass, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier.height(BUTTON)
+                .block(glass) { glass.accent }
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 18.dp),
+    ) {
+        Line(stringResource(R.string.henshin_edit_done), Color.White, 14.sp, FontWeight.Medium)
+    }
+}

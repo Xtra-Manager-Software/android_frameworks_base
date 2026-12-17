@@ -24,13 +24,21 @@ data class ControlBlock(val id: String, val x: Int, val y: Int, val size: Contro
     val bottom
         get() = y + size.height
 
+    val isTile
+        get() = id !in ControlsLayout.SPECIAL
+
+    /** A small tile has its name in the last unit. */
+    val hasName
+        get() = isTile && size.height > ControlsLayout.CELL
+
     fun overlaps(other: ControlBlock) =
         x < other.right && other.x < right && y < other.bottom && other.y < bottom
 }
 
 /**
- * The free grid of the control center. Blocks never overlap, cells may stay empty, but there are no
- * empty rows. Every change returns a new layout.
+ * The free grid of the control center. Blocks never overlap. After a change each of them is as far
+ * up as it can be, so that cells stay empty only where nothing is below them. Every change returns
+ * a new layout.
  *
  * The units are finer than the tiles, so that a slim slider takes no more room than it shows. The
  * cards next to it take the rest, and all gaps stay the same.
@@ -40,50 +48,123 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
 
     operator fun get(id: String): ControlBlock? = blocks.firstOrNull { it.id == id }
 
+    /** Puts [id] at a place, for moves without a finger. */
+    fun moved(id: String, x: Int, y: Int): ControlsLayout =
+        get(id)?.let { dropped(it, x.toFloat(), y.toFloat()) } ?: this
+
     /**
-     * Puts [id] at a place. A block of the same size there changes places with it. A slider slips
-     * in between the others. Anything else makes way downwards, and so does what is below it.
+     * Puts [block] near a place between the cells, also if it was on another page before. A block
+     * of the same size there changes places with it. A slider slips in between the others. Anything
+     * else makes way downwards, or upwards if the block would come back to its place otherwise.
      */
-    fun moved(id: String, x: Int, y: Int): ControlsLayout {
-        val block = get(id) ?: return this
-        val target =
-            block.copy(x = x.coerceIn(0, COLUMNS - block.size.width), y = y.coerceIn(0, rows))
+    fun dropped(block: ControlBlock, x: Float, y: Float): ControlsLayout {
         if (block.isSlider) {
-            val rest = removed(id)
-            return rest.inserted(target) ?: rest.placed(target)
+            val rest = removed(block.id)
+            val target = rest.snapped(block, x, y)
+            return (rest.inserted(target) ?: rest.placed(target)).compacted()
         }
-        val other = blocks.firstOrNull { it.id != id && it.x == target.x && it.y == target.y }
-        if (other?.size == block.size)
-            return ControlsLayout(
-                blocks.map {
-                    when (it.id) {
-                        id -> target
-                        other.id -> it.copy(x = block.x, y = block.y)
-                        else -> it
-                    }
+        val old = get(block.id)
+        val other =
+            blocks
+                .filter { it.id != block.id && it.size == block.size }
+                .firstOrNull {
+                    abs(it.x - x) < block.size.width / 2f && abs(it.y - y) < block.size.height / 2f
                 }
-            )
-        return placed(target)
+        if (old != null && other != null)
+            return ControlsLayout(
+                    blocks.map {
+                        when (it.id) {
+                            old.id -> old.copy(x = other.x, y = other.y)
+                            other.id -> it.copy(x = old.x, y = old.y)
+                            else -> it
+                        }
+                    }
+                )
+                .compacted()
+        val others = ControlsLayout(blocks.filter { it.id != block.id })
+        val target = others.snapped(block, x, y)
+        if (target == old) return compacted()
+        val next = others.placed(target).compacted()
+        if (old == null || next[block.id] != old) return next
+        val rest = others.compacted()
+        return rest.placed(rest.snapped(block, x, y)).compacted()
     }
 
-    /** The place next to [x] and [y], where [id] leaves no sliver between itself and the others. */
-    fun snapped(id: String, x: Float, y: Float): Pair<Int, Int> {
-        val block = get(id) ?: return 0 to 0
-        val others = if (block.isSlider) removed(id).blocks else blocks.filter { it.id != id }
-        val tops = others.flatMap { listOf(it.y, it.bottom) } + 0
+    /** The others, as close together as they can be. */
+    fun without(id: String): ControlsLayout =
+        ControlsLayout(blocks.filter { it.id != id }, columns).compacted()
+
+    /** [block] at the next place, where it leaves no sliver between itself and the others. */
+    private fun snapped(block: ControlBlock, x: Float, y: Float): ControlBlock {
+        val tops = blocks.flatMap { listOf(it.y, it.bottom) } + 0
         val top =
             tops
-                .filter { others.hasLineFor(block.copy(y = it)) }
+                .filter { blocks.hasLineFor(block.copy(y = it)) }
                 .ifEmpty { tops }
                 .minBy { abs(it - y) }
         val last = COLUMNS - block.size.width
-        val beside = others.filter { it.y < top + block.size.height && it.bottom > top }
-        val columns =
+        val beside = blocks.filter { it.y < top + block.size.height && it.bottom > top }
+        val places =
             (0..last step CELL) +
                 last +
                 beside.flatMap { listOf(it.x, it.right, it.x - block.size.width) }
-        return columns.filter { it in 0..last }.minBy { abs(it - x) } to top
+        return block.copy(x = places.filter { it in 0..last }.minBy { abs(it - x) }, y = top)
     }
+
+    /**
+     * Every block goes up until it meets another one. Tiles in one line stay in line, except those
+     * which have room in a line above.
+     */
+    fun compacted(): ControlsLayout {
+        val done = mutableListOf<ControlBlock>()
+        for (line in inOrder().groupBy { it.y }.values) {
+            val (tiles, large) = line.partition { it.isTile }
+            if (tiles.isNotEmpty()) {
+                var mates = tiles.raised(done, done)
+                for (id in tiles.map { it.id }) {
+                    val tile = mates.first { it.id == id }
+                    val rest = mates - tile
+                    val higher = listOf(tile).raised(done, done + rest).single()
+                    val beside = if (higher == tile) tile.besideLine(done) else null
+                    // A small tile in a line of wide ones is higher, so that the rest goes down.
+                    mates =
+                        if (beside == null || rest.isEmpty()) rest + higher
+                        else rest.raised(done + beside, done + beside) + beside
+                }
+                done += mates
+            }
+            for (block in large) done += listOf(block).raised(done, done)
+        }
+        return ControlsLayout(done, columns).withoutEmptyRows()
+    }
+
+    /**
+     * Together as far up as nothing of [others] is in the way, and in line with those in [lines].
+     * If they cannot stay either, they go down.
+     */
+    private fun List<ControlBlock>.raised(
+        others: List<ControlBlock>,
+        lines: List<ControlBlock>,
+    ): List<ControlBlock> {
+        fun at(y: Int) = map { it.copy(y = y) }
+        fun isFree(y: Int) = at(y).none { new -> others.any { it.overlaps(new) } }
+        fun isInLine(y: Int) = at(y).all { lines.hasLineFor(it) }
+        val now = first().y
+        val best =
+            (now downTo 0).takeWhile(::isFree).lastOrNull(::isInLine)
+                ?: generateSequence(now + 1) { it + 1 }.first { isFree(it) && isInLine(it) }
+        return at(best)
+    }
+
+    /** In the line of tiles right above, if there is room in it. */
+    private fun ControlBlock.besideLine(done: List<ControlBlock>): ControlBlock? =
+        (y - 1 downTo 0)
+            .map { copy(y = it) }
+            .takeWhile { new -> done.none { it.overlaps(new) } }
+            .firstOrNull { new ->
+                new.bottom in y..<y + CELL && done.any { it.isTile && it.y == new.y }
+            }
+            ?.takeIf { done.hasLineFor(it) }
 
     /** The tops of the other blocks, for moves without a finger. */
     fun above(block: ControlBlock): Int =
@@ -109,15 +190,18 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
                     }
                 )
                 .placed(target)
+                .compacted()
         }
         val others = blocks.filter { it.id != id }
         val wider = size.width - block.size.width
         val aside = others.shifted(block.y until block.bottom, block.right, wider)
-        return when {
-            aside != null -> ControlsLayout(aside + block).placed(target)
-            block.isSlider -> removed(id).placed(target)
-            else -> placed(target)
-        }
+        val next =
+            when {
+                aside != null -> ControlsLayout(aside + block).placed(target)
+                block.isSlider -> removed(id).placed(target)
+                else -> placed(target)
+            }
+        return next.compacted()
     }
 
     /** What is next to it moves up to the others, if a card can fill the room. */
@@ -132,7 +216,7 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
                     it.isFlexible && it.right == block.x && it.overlaps(block.copy(x = it.x))
                 if (isNext && others.none { o -> o.id != it.id && o.overlaps(full) }) full else it
             }
-        return ControlsLayout(closer ?: wider).withoutEmptyRows()
+        return ControlsLayout(closer ?: wider).compacted()
     }
 
     /**
@@ -224,9 +308,6 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
                 found
             }
         }
-
-    private val ControlBlock.isTile
-        get() = id !in SPECIAL
 
     /** Whether a tile is either in one line with another tile, or wholly above or below it. */
     private fun List<ControlBlock>.hasLineFor(block: ControlBlock) =
@@ -392,7 +473,7 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
     private fun withoutEmptyRows(): ControlsLayout {
         val used = (0 until rows).filter { y -> blocks.any { y >= it.y && y < it.bottom } }
         if (used.size == rows) return this
-        return ControlsLayout(blocks.map { it.copy(y = used.indexOf(it.y)) })
+        return copy(blocks = blocks.map { it.copy(y = used.indexOf(it.y)) })
     }
 
     private fun List<ControlBlock>.firstGap(

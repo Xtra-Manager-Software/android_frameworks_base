@@ -91,6 +91,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
 import com.android.systemui.henshin.controls.HENSHIN_SIDE
+import com.android.systemui.henshin.controls.HENSHIN_TOOLBAR_GAP
 import com.android.systemui.henshin.controls.HenshinControls
 import com.android.systemui.henshin.controls.HenshinControlsEditor
 import com.android.systemui.henshin.controls.HenshinControlsRepository
@@ -295,8 +296,6 @@ internal fun isWideHenshin(henshinControls: HenshinControlsRepository): Boolean 
         LocalConfiguration.current.screenHeightDp < 480
 }
 
-private val HENSHIN_TOOLBAR_GAP = 14.dp
-
 /** The blocks of HenshinOS stand more freely on a phone than the tiles of Android. */
 @Composable
 private fun sidePadding(isHenshin: Boolean): Dp =
@@ -379,7 +378,12 @@ private fun ContentScope.QuickSettingsContainer(
                             henshinControlsFactory.create(scope)
                         },
                         henshinGlass,
-                        modifier.fillMaxWidth().padding(horizontal = sidePadding(isHenshin)),
+                        side = sidePadding(isHenshin),
+                        top =
+                            if (LocalSceneContainerPreloadedResources.current.isFullWidthShade)
+                                QuickSettingsShade.Dimensions.ShortPadding
+                            else QuickSettingsShade.Dimensions.VerticalPadding,
+                        modifier.fillMaxWidth(),
                     )
                 } else {
                     EditMode(
@@ -498,16 +502,14 @@ private fun ContentScope.QuickSettingsLayout(
                 rememberViewModel("QuickSettingsLayout.henshin", key = scope) {
                     henshinControlsFactory.create(scope)
                 }
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                HenshinControls(
-                    controls,
-                    henshinGlass,
-                    isListening = { true },
-                    isWide = isWideHenshin(henshinControls),
-                    pull = pull,
-                )
-                VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
-            }
+            HenshinControls(
+                controls,
+                henshinGlass,
+                side = sidePadding(isHenshin),
+                isListening = { true },
+                isWide = isWideHenshin(henshinControls),
+                pull = pull,
+            )
             return@Column
         }
 
