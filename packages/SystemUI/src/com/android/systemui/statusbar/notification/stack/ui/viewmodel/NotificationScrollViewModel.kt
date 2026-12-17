@@ -336,9 +336,11 @@ constructor(
     )
 
     val sidePaddingConfig: Flow<SidePaddingConfig> =
-        combine(shadeModeInteractor.shadeMode, configurationInteractor.onAnyConfigurationChange) {
-                shadeMode,
-                _ ->
+        combine(
+                shadeModeInteractor.shadeMode,
+                configurationInteractor.onAnyConfigurationChange,
+                HenshinCards.isOnFlow,
+            ) { shadeMode, _, isHenshin ->
                 with(context.resources) {
                     val orientation = configuration.orientation
                     val baseSidePaddings =
@@ -353,7 +355,9 @@ constructor(
                         basePadding = baseSidePaddings,
                         alignToInnerQqsTiles =
                             shadeMode is ShadeMode.Single &&
-                                orientation == Configuration.ORIENTATION_LANDSCAPE,
+                                orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                                // Its cards are in a column beside the tiles, and not below them.
+                                !isHenshin,
                     )
                 }
             }

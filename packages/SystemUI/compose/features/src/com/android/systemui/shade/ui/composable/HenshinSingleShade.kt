@@ -55,6 +55,7 @@ import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.DisplayCutout
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.henshin.controls.ControlsPanel
+import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.HenshinQuickControls
 import com.android.systemui.henshin.controls.HenshinToolbar
 import com.android.systemui.henshin.controls.henshinScrimColor
@@ -196,19 +197,8 @@ internal fun ContentScope.HenshinSingleShade(
                 toolbar,
                 glass,
                 pull,
-                controls = {
-                    if (viewModel.isQsEnabled) {
-                        HenshinQuickControls(
-                            controls,
-                            glass,
-                            isListening = { isOpen },
-                            Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
-                                .padding(horizontal = side),
-                            pull,
-                            isLow = true,
-                        )
-                    }
-                },
+                controls.takeIf { viewModel.isQsEnabled },
+                isListening = { isOpen },
                 modifier =
                     Modifier.thenIf(onEmptySpaceClick != null) {
                         Modifier.clickable(interactionSource = null, indication = null) {
@@ -329,16 +319,20 @@ internal fun ContentScope.HenshinSingleShade(
 internal fun isWideCombined(): Boolean =
     with(LocalConfiguration.current) { screenHeightDp < 480 && screenWidthDp >= 640 }
 
-/** The time and the [controls] beside a column of [HENSHIN_MIDDLE], where HenshinCards has it. */
+/**
+ * The time and the few [controls] beside a column of [HENSHIN_MIDDLE], where HenshinCards has it.
+ * Only that column is another one after the second pull.
+ */
 @Composable
 internal fun ContentScope.WideShade(
     viewModel: ShadeHeaderViewModel,
     toolbar: ToolbarViewModel,
     glass: HenshinGlass,
     pull: () -> Float,
+    controls: HenshinControlsViewModel?,
+    isListening: () -> Boolean,
     modifier: Modifier = Modifier,
     hasEdit: Boolean = false,
-    controls: @Composable () -> Unit = {},
     column: @Composable BoxScope.() -> Unit,
 ) {
     val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -357,7 +351,20 @@ internal fun ContentScope.WideShade(
                 hasEdit,
                 Modifier.element(HenshinShade.Elements.Title),
             )
-            controls()
+            if (controls != null) {
+                HenshinQuickControls(
+                    controls,
+                    glass,
+                    isListening,
+                    Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
+                        .padding(
+                            horizontal =
+                                dimensionResource(R.dimen.notification_side_paddings_single)
+                        ),
+                    pull,
+                    isLow = true,
+                )
+            }
         }
         Column(Modifier.width(HENSHIN_MIDDLE).fillMaxHeight()) {
             // It is only above this side, so that the time has the height of the screen. The

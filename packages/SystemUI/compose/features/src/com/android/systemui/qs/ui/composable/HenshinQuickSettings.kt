@@ -122,6 +122,7 @@ private fun ContentScope.List(
         layoutState.isIdle(Scenes.QuickSettings) ||
             layoutState.isTransitioning(from = Scenes.QuickSettings)
     LaunchedEffectWithLifecycle(isScrollable) { if (!isScrollable) scrollState.scrollTo(0) }
+    val isWide = isWideCombined()
     val blocks =
         @Composable { modifier: Modifier ->
             Box(
@@ -140,13 +141,23 @@ private fun ContentScope.List(
                     glass,
                     SIDE,
                     isListening = { isOpen },
-                    Modifier.padding(horizontal = SIDE),
+                    Modifier.padding(horizontal = SIDE).padding(top = if (isWide) 16.dp else 0.dp),
                     pull = pull,
+                    // The large blocks are left.
+                    hasOnlyTiles = isWide,
                 )
             }
         }
-    if (isWideCombined()) {
-        WideShade(headerViewModel, toolbar, glass, pull, hasEdit = true) {
+    if (isWide) {
+        WideShade(
+            headerViewModel,
+            toolbar,
+            glass,
+            pull,
+            controls,
+            isListening = { isOpen },
+            hasEdit = true,
+        ) {
             blocks(Modifier.fillMaxSize())
         }
         return

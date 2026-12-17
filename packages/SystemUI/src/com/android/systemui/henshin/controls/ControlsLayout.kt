@@ -333,6 +333,10 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
     private val ControlBlock.isStanding
         get() = isSlider && size.height > size.width
 
+    /** Without the large blocks, where those are seen already. */
+    fun onlyTiles(): ControlsLayout =
+        ControlsLayout(blocks.filter { it.id !in SPECIAL }, columns).tidy()
+
     /**
      * The same blocks side by side, for a wide and low screen: the large ones in the [left] units,
      * the tiles without their names right of them. Tiles go to the left only where that keeps the

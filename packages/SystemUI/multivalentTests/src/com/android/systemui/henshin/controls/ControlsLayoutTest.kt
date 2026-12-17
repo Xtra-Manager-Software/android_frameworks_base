@@ -516,6 +516,15 @@ class ControlsLayoutTest {
     }
 
     @Test
+    fun onlyTiles_keepTheirOrder_andLeaveNoGap() {
+        val only = layout.onlyTiles()
+        assertEquals(layout.tiles, only.tiles)
+        assertEquals(layout.tiles, only.blocks.map { it.id })
+        assertEquals(0, only["torch"]?.y)
+        check(only)
+    }
+
+    @Test
     fun panels_areSavedUnderNamesOfTheirOwn() {
         // The first one is in the files of those who used it before there were two.
         assertEquals(listOf("grid", "combined"), ControlsPanel.entries.map { it.key })

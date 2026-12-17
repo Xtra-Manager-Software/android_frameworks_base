@@ -232,8 +232,10 @@ fun HenshinControls(
     modifier: Modifier = Modifier,
     isWide: Boolean = false,
     pull: () -> Float = { 1f },
+    hasOnlyTiles: Boolean = false,
 ) {
-    val layout = viewModel.layout
+    val all = viewModel.layout
+    val layout = remember(all, hasOnlyTiles) { if (hasOnlyTiles) all.onlyTiles() else all }
     val hasLinks = layout[ControlsLayout.LINKS] != null
     val shown =
         layout.blocks.mapNotNull { viewModel.tile(it.id) } +
