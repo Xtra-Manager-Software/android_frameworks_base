@@ -26,6 +26,7 @@ import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.systemui.Flags.FLAG_DUAL_SHADE
 import com.android.systemui.SysuiTestCase
 import com.android.systemui.flags.EnableSceneContainer
+import com.android.systemui.henshin.shade.henshinCombined
 import com.android.systemui.keyguard.ui.transitions.blurConfig
 import com.android.systemui.kosmos.collectLastValue
 import com.android.systemui.kosmos.runCurrent
@@ -92,6 +93,7 @@ class QuickSettingsSceneContentViewModelTest : SysuiTestCase() {
                     mainDispatcher = testDispatcher,
                     windowRootViewBlurInteractor = windowRootViewBlurInteractor,
                     blurConfig = blurConfig,
+                    henshin = kosmos.henshinCombined,
                 )
             underTest.activateIn(testScope)
             testScope.backgroundScope.launch { underTest.detectShadeModeChanges() }

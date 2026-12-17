@@ -1,8 +1,10 @@
 package com.android.systemui.scene.ui.composable.transitions
 
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentKey
 import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.ElementKey
@@ -11,13 +13,13 @@ import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.UserActionDistance
 import com.android.compose.animation.scene.transformation.offsetSharedElementWithAnchor
 import com.android.systemui.henshin.glass.HenshinCards
+import com.android.systemui.henshin.shade.PanelPull
 import com.android.systemui.media.remedia.ui.compose.Media.Elements.MediaCarousel
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.SHARED_TILE_PICKER_THRESHOLD
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.ui.composable.HenshinShade
-import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -25,6 +27,10 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
     durationScale: Double = 1.0,
     animateQsTilesAsShared: () -> Boolean = { true },
 ) {
+    if (HenshinCards.isOn) {
+        henshinShadeToQuickSettingsTransition()
+        return
+    }
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
     distance = UserActionDistance { fromContent, _, _ ->
         val distance =
@@ -35,14 +41,6 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
     }
 
     translate(Notifications.Elements.NotificationScrim, Edge.Bottom)
-    if (HenshinCards.isOn) {
-        fractionRange(end = .4f) {
-            fade(Shade.Elements.ShadeHeader)
-            fade(Elements.QuickQuickSettingsAndMedia)
-            fade(HenshinShade.Elements.Dock)
-            fade(HenshinShade.Elements.Empty)
-        }
-    }
     timestampRange(endMillis = 83) { fade(Elements.FooterActions) }
 
     fractionRange(start = 0.43f, end = 1f - SHARED_TILE_PICKER_THRESHOLD) {
@@ -79,6 +77,21 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
         fade(ShadeHeader.Elements.ExpandedContent)
         fade(ShadeHeader.Elements.ShadeCarrierGroup)
     }
+}
+
+/** The time stays. The few controls make way for all of them, and the notifications leave. */
+private fun TransitionBuilder.henshinShadeToQuickSettingsTransition() {
+    spec = spring(dampingRatio = .9f, stiffness = 300f)
+    distance = PanelPull.DISTANCE
+    translate(Notifications.Elements.NotificationScrim, Edge.Bottom)
+    fractionRange(end = .45f) {
+        fade(Elements.QuickQuickSettingsAndMedia)
+        fade(Notifications.Elements.StackPlaceholder)
+        fade(HenshinShade.Elements.Dock)
+        fade(HenshinShade.Elements.Empty)
+    }
+    translate(Elements.QuickSettingsContent, y = -(48.dp))
+    fractionRange(start = .35f) { fade(Elements.QuickSettingsContent) }
 }
 
 fun TransitionBuilder.quickSettingsToShadeTransition(

@@ -58,6 +58,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.SceneKey
@@ -232,68 +233,11 @@ private fun ContentScope.QuickSettingsScene(
                 Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             }
     ) {
-        // This is the background for the whole scene, as the elements don't necessarily provide
-        // a background that extends to the edges.
-        ShadePanelScrim(viewModel.isTransparencyEnabled)
-
-        val sceneState =
-            rememberMutableSceneTransitionLayoutState(
-                initialScene =
-                    remember { if (viewModel.qsContainerViewModel.isEditing) Edit else QS },
-                transitions = QuickSettingsScene.Companion.InternalScenes.transitions,
-            )
-
-        val coroutineScope = rememberCoroutineScope()
-
-        DisposableEffectWithLifecycle(key1 = viewModel, key2 = sceneState) {
-            onDispose {
-                viewModel.qsContainerViewModel.editModeViewModel.stopEditing()
-                sceneState.snapTo(QS)
-            }
-        }
-
-        LaunchedEffectWithLifecycle(
-            key1 = sceneState,
-            key2 = viewModel.qsContainerViewModel.isEditing,
-            key3 = coroutineScope,
-        ) {
-            if (viewModel.qsContainerViewModel.isEditing) {
-                sceneState.setTargetScene(Edit, coroutineScope)
-            } else {
-                sceneState.setTargetScene(QS, coroutineScope)
-            }
-        }
-
-        NestedSceneTransitionLayout(
-            state = sceneState,
-            debugName = "QuickSettingsScene",
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            scene(QS) {
-                Element(QS.rootElementKey, Modifier) {
-                    QuickSettingsContent(
-                        Modifier,
-                        viewModel,
-                        headerViewModel,
-                        this@QuickSettingsScene.verticalOverscrollEffect,
-                    )
-                }
-            }
-
-            scene(Edit) {
-                Element(Edit.rootElementKey, Modifier) {
-                    GridAnchor()
-                    EditMode(
-                        viewModel.qsContainerViewModel.editModeViewModel,
-                        Modifier.testTag("edit_mode_scene")
-                            .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
-                            .padding(
-                                top =
-                                    headerViewModel.statusBarHeightPx.toDp(LocalContext.current).dp
-                            ),
-                    )
-                }
-            }
+        val isHenshin by viewModel.henshin.repository.isHenshin.collectAsStateWithLifecycle()
+        if (isHenshin) {
+            HenshinQuickSettings(viewModel, headerViewModel)
+        } else {
+            AndroidQuickSettings(viewModel, headerViewModel, verticalOverscrollEffect)
         }
 
         val shadeHorizontalPadding =
@@ -445,6 +389,70 @@ private fun ContentScope.QuickSettingsContent(
                         .sysuiResTag("qs_footer_actions")
                         .padding(horizontal = shadeHorizontalPadding),
             )
+        }
+    }
+}
+
+@Composable
+private fun ContentScope.AndroidQuickSettings(
+    viewModel: QuickSettingsSceneContentViewModel,
+    headerViewModel: ShadeHeaderViewModel,
+    overscrollEffect: OverscrollEffect,
+) {
+    // This is the background for the whole scene, as the elements don't necessarily provide
+    // a background that extends to the edges.
+    ShadePanelScrim(viewModel.isTransparencyEnabled)
+
+    val sceneState =
+        rememberMutableSceneTransitionLayoutState(
+            initialScene = remember { if (viewModel.qsContainerViewModel.isEditing) Edit else QS },
+            transitions = QuickSettingsScene.Companion.InternalScenes.transitions,
+        )
+
+    val coroutineScope = rememberCoroutineScope()
+
+    DisposableEffectWithLifecycle(key1 = viewModel, key2 = sceneState) {
+        onDispose {
+            viewModel.qsContainerViewModel.editModeViewModel.stopEditing()
+            sceneState.snapTo(QS)
+        }
+    }
+
+    LaunchedEffectWithLifecycle(
+        key1 = sceneState,
+        key2 = viewModel.qsContainerViewModel.isEditing,
+        key3 = coroutineScope,
+    ) {
+        if (viewModel.qsContainerViewModel.isEditing) {
+            sceneState.setTargetScene(Edit, coroutineScope)
+        } else {
+            sceneState.setTargetScene(QS, coroutineScope)
+        }
+    }
+
+    NestedSceneTransitionLayout(
+        state = sceneState,
+        debugName = "QuickSettingsScene",
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        scene(QS) {
+            Element(QS.rootElementKey, Modifier) {
+                QuickSettingsContent(Modifier, viewModel, headerViewModel, overscrollEffect)
+            }
+        }
+
+        scene(Edit) {
+            Element(Edit.rootElementKey, Modifier) {
+                GridAnchor()
+                EditMode(
+                    viewModel.qsContainerViewModel.editModeViewModel,
+                    Modifier.testTag("edit_mode_scene")
+                        .padding(horizontal = QuickSettingsShade.Dimensions.HorizontalPadding)
+                        .padding(
+                            top = headerViewModel.statusBarHeightPx.toDp(LocalContext.current).dp
+                        ),
+                )
+            }
         }
     }
 }

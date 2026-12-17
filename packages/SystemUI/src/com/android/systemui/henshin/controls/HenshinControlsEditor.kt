@@ -9,10 +9,12 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +39,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +104,7 @@ fun HenshinControlsEditor(
     side: Dp,
     top: Dp,
     modifier: Modifier = Modifier,
+    isList: Boolean = false,
 ) {
     val editMode = viewModel.editMode
     var isAdding by remember { mutableStateOf(false) }
@@ -154,7 +159,23 @@ fun HenshinControlsEditor(
                 Choices(viewModel, glass)
                 Spacer(Modifier.height(12.dp))
             }
+        else if (isList) EditList(viewModel, glass, side, pages, removable.toSet())
         else EditGrid(viewModel, glass, side, pages, removable.toSet())
+    }
+}
+
+/** All blocks below each other. At its ends the list moves on, as long as a block is held there. */
+@Composable
+private fun EditList(
+    viewModel: HenshinControlsViewModel,
+    glass: HenshinGlass,
+    side: Dp,
+    pages: PagesState,
+    removable: Set<String>,
+) {
+    val list = rememberScrollState()
+    Box(Modifier.fillMaxSize().verticalScroll(list)) {
+        EditGrid(viewModel, glass, side, pages, removable, list)
     }
 }
 
@@ -165,6 +186,7 @@ private fun EditGrid(
     side: Dp,
     pages: PagesState,
     removable: Set<String>,
+    list: ScrollState? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -179,6 +201,9 @@ private fun EditGrid(
     var start by remember { mutableStateOf<ControlPlaces?>(null) }
     /** At which edge the finger waits for the next page: -1 is left and 1 is right. */
     var edge by remember { mutableIntStateOf(0) }
+    /** How fast the list moves, in pixels for each frame, and how far it went with the block. */
+    var speed by remember { mutableFloatStateOf(0f) }
+    var listed by remember { mutableFloatStateOf(0f) }
 
     TileListener(layout.blocks.mapNotNull { viewModel.tile(it.id) } + viewModel.links) { true }
 
@@ -206,6 +231,7 @@ private fun EditGrid(
         val id = held?.id ?: resized
         val next = preview
         edge = 0
+        speed = 0f
         if (id != null && next != null) change(next, id)
         held = null
         resized = null
@@ -227,6 +253,20 @@ private fun EditGrid(
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             pages.show(next)
             move()
+        }
+    }
+
+    if (list != null) {
+        LaunchedEffect(speed != 0f) {
+            while (speed != 0f) {
+                withFrameNanos {}
+                val by = list.scrollBy(speed)
+                if (by == 0f) continue
+                // The finger stays where it is, so that the block goes on over the list.
+                listed += by
+                held = held?.let { it.copy(y = it.y + by) }
+                move()
+            }
         }
     }
 
@@ -315,6 +355,7 @@ private fun EditGrid(
                                 first = HeldBlock(block.id, from.x + pages.inset, from.y)
                                 finger = first.x + at.x
                                 way = Offset.Zero
+                                listed = 0f
                                 start = places
                                 held = first
                             },
@@ -324,7 +365,18 @@ private fun EditGrid(
                             change.consume()
                             if (held == null) return@detectDragGesturesAfterLongPress
                             way += by
-                            held = first.copy(x = first.x + way.x, y = first.y + way.y)
+                            val y = first.y + way.y + listed
+                            held = first.copy(x = first.x + way.x, y = y)
+                            if (list != null) {
+                                val seen = y - list.value
+                                val low = seen + size.height - list.viewportSize
+                                speed =
+                                    when {
+                                        seen < 0 -> seen.coerceAtLeast(-near)
+                                        low > 0 -> low.coerceAtMost(near)
+                                        else -> 0f
+                                    } * .25f
+                            }
                             edge =
                                 when {
                                     finger + way.x < near -> -1
