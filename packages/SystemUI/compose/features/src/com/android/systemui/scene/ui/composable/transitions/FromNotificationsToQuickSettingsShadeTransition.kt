@@ -19,8 +19,10 @@ import com.android.systemui.qs.ui.composable.QuickSettingsShade
 fun TransitionBuilder.notificationsToQuickSettingsShadeTransition() {
     spec = spring(Spring.DampingRatioNoBouncy, 600f)
     translate(NotificationsShade.Elements.Panel, Edge.Start)
+    translate(NotificationsShade.Elements.HenshinPanel, Edge.Start)
     translate(NotificationsShade.Elements.Clock, Edge.Start)
     translate(NotificationsShade.Elements.Dock, Edge.Start)
     translate(NotificationsShade.Elements.Empty, Edge.Start)
     translate(QuickSettingsShade.Elements.Panel, Edge.End)
+    translate(QuickSettingsShade.Elements.HenshinPanel, Edge.End)
 }

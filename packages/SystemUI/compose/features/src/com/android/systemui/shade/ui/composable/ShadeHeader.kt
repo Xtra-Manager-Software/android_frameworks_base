@@ -379,6 +379,7 @@ fun ContentScope.OverlayShadeHeader(
     showClock: Boolean,
     modifier: Modifier = Modifier,
     showCarrierInsteadOfDate: Boolean = false,
+    startAlpha: () -> Float = { 1f },
 ) {
     val horizontalPadding =
         maxOf(
@@ -392,7 +393,12 @@ fun ContentScope.OverlayShadeHeader(
         statusBarHeightPx = viewModel.statusBarHeightPx,
         modifier = modifier,
         startContent = {
-            Box(modifier = Modifier.layoutId(ShadeHeader.LayoutId.StartContent)) {
+            Box(
+                modifier =
+                    Modifier.layoutId(ShadeHeader.LayoutId.StartContent).graphicsLayer {
+                        alpha = startAlpha().coerceIn(0f, 1f)
+                    }
+            ) {
                 ShadeHighlightChip(
                     backgroundColor =
                         if (showCarrierInsteadOfDate) Color.Transparent

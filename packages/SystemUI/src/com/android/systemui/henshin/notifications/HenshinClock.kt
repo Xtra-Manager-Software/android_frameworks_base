@@ -7,17 +7,22 @@ package com.android.systemui.henshin.notifications
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,28 +37,34 @@ import com.android.systemui.henshin.volume.HenshinGlass
 import java.text.SimpleDateFormat
 import java.util.Date
 
-/** The time above the notifications, with the day beside it or [isStacked] below it. */
+/**
+ * The time above the notifications. It is the one of the status bar, which grows on its way down,
+ * and the day comes out below it.
+ */
 @Composable
 fun HenshinClock(
     now: Date,
     glass: HenshinGlass,
+    statusBarHeight: Int,
+    pull: () -> Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isStacked: Boolean = false,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val is24 = DateFormat.is24HourFormat(context)
-    val (time, day, date) =
+    val (time, date) =
         remember(locale, is24) {
             fun format(skeleton: String) =
                 SimpleDateFormat(
                     DateFormat.getBestDateTimePattern(locale, skeleton).replace("a", "").trim(),
                     locale,
                 )
-            Triple(format(if (is24) "Hm" else "hm"), format("EEEE"), format("dMMMM"))
+            format(if (is24) "Hm" else "hm") to format("EEEEdMMMM")
         }
-    val area =
+    // Where the time is when nothing is pulled yet.
+    var place by remember { mutableStateOf(Offset.Unspecified) }
+    Column(
         modifier
             .clickable(
                 interactionSource = null,
@@ -62,36 +73,59 @@ fun HenshinClock(
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {}
-            .padding(vertical = 6.dp)
-    // It is large enough for everyone, and must leave room for the day.
-    val size = with(LocalDensity.current) { 58.dp.toSp() }
-    val large = @Composable { Text(time.format(now), glass.ink, size, FontWeight.Medium) }
-    val small =
-        @Composable {
-            Text(day.format(now), glass.ink, 16.sp, FontWeight.SemiBold)
-            Text(date.format(now), glass.soft, 14.sp, FontWeight.Medium)
-        }
-    if (isStacked) {
-        Column(area) {
-            large()
-            small()
-        }
-    } else {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = area,
-        ) {
-            large()
-            Column { small() }
-        }
+    ) {
+        // It is large enough for everyone.
+        val size = with(LocalDensity.current) { TIME.toSp() }
+        Text(
+            time.format(now),
+            glass.ink,
+            size,
+            FontWeight.Medium,
+            Modifier.onGloballyPositioned {
+                    place = it.positionInWindow() + Offset(0f, it.size.height / 2f)
+                }
+                .graphicsLayer {
+                    val part = pull().coerceAtLeast(0f)
+                    if (part == 1f || place.isUnspecified) return@graphicsLayer
+                    val small = SMALL.toPx() / TIME.toPx()
+                    val scale = small + (1f - small) * part
+                    transformOrigin = TransformOrigin(0f, .5f)
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = (START.toPx() - place.x) * (1f - part)
+                    translationY = (statusBarHeight / 2f - place.y) * (1f - part)
+                },
+        )
+        Text(
+            date.format(now),
+            glass.soft,
+            15.sp,
+            FontWeight.Medium,
+            Modifier.graphicsLayer {
+                val part = pull()
+                alpha = ((part - .4f) / .6f).coerceIn(0f, 1f)
+                translationY = -(1f - part) * 28.dp.toPx()
+            },
+        )
     }
 }
 
+private val TIME = 46.dp
+/** The time in the status bar. */
+private val SMALL = 14.sp
+private val START = 24.5.dp
+
 @Composable
-private fun Text(text: String, color: Color, size: TextUnit, weight: FontWeight) =
+private fun Text(
+    text: String,
+    color: Color,
+    size: TextUnit,
+    weight: FontWeight,
+    modifier: Modifier,
+) =
     BasicText(
         text,
+        modifier,
         style =
             MaterialTheme.typography.labelLarge.copy(
                 fontSize = size,

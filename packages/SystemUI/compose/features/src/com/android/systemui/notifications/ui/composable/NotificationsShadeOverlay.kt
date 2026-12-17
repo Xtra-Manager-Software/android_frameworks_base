@@ -21,6 +21,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,13 +38,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -72,6 +77,8 @@ import com.android.systemui.henshin.notifications.HenshinDock
 import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinNotificationsViewModel
 import com.android.systemui.henshin.notifications.HenshinPlayer
+import com.android.systemui.henshin.shade.PanelPull
+import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
@@ -179,6 +186,8 @@ constructor(
             HenshinCards.setCentered(isWide)
             onDispose { HenshinCards.setCentered(false) }
         }
+        val pull = rememberPanelPull(key)
+        var clockHeight by remember { mutableIntStateOf(0) }
         val bottomPadding =
             if (hasDock && !isWide) {
                 HENSHIN_DOCK +
@@ -188,7 +197,9 @@ constructor(
             }
 
         OverlayShade(
-            panelElement = NotificationsShade.Elements.Panel,
+            panelElement =
+                if (isHenshin) NotificationsShade.Elements.HenshinPanel
+                else NotificationsShade.Elements.Panel,
             alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
             statusBarHeightPx = viewModel.statusBarHeightPx,
             enableTransparency = viewModel.isTransparencyEnabled,
@@ -213,6 +224,8 @@ constructor(
                         showClock = !isFullWidth && !isWide,
                         // The date is beside the large clock.
                         showCarrierInsteadOfDate = isHenshin && (isFullWidth || isWide),
+                        // The time leaves this place first.
+                        startAlpha = { if (isHenshin) (pull() - .55f) / .45f else 1f },
                         modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
                     )
                 }
@@ -236,13 +249,8 @@ constructor(
                     }
             ) {
                 if (isFullWidth && isHenshin) {
-                    HenshinClock(
-                        clockViewModel.time,
-                        henshinGlass,
-                        onClick = clockViewModel::onClockClicked,
-                        Modifier.padding(horizontal = notificationStackPadding + 8.dp)
-                            .padding(bottom = 8.dp),
-                    )
+                    // The clock itself is above the panel, as it comes out of the status bar.
+                    Spacer(Modifier.height(with(LocalDensity.current) { clockHeight.toDp() }))
                 } else if (isFullWidth) {
                     Box(
                         Modifier.padding(
@@ -278,7 +286,13 @@ constructor(
                                 viewModel.mediaViewModelFactory,
                                 henshinGlass,
                                 viewModel::onMediaSwipeToDismiss,
-                                modifier.padding(horizontal = notificationStackPadding),
+                                modifier
+                                    .padding(horizontal = notificationStackPadding)
+                                    .graphicsLayer {
+                                        val part = PanelPull.part(pull(), .2f)
+                                        alpha = part.coerceIn(0f, 1f)
+                                        translationY = -(1f - part) * 64.dp.toPx()
+                                    },
                             )
                         } else if (viewModel.showMedia) {
                             Element(
@@ -313,6 +327,9 @@ constructor(
                 henshinGlass,
                 hasDock,
                 isWide,
+                viewModel.statusBarHeightPx,
+                pull,
+                onClockHeight = { clockHeight = it },
                 isAtEnd = !isFullWidth && viewModel.alignmentOnWideScreens == Alignment.End,
             )
         }
@@ -326,8 +343,22 @@ constructor(
         glass: HenshinGlass,
         hasDock: Boolean,
         isWide: Boolean,
+        statusBarHeight: Int,
+        pull: () -> Float,
+        onClockHeight: (Int) -> Unit,
         isAtEnd: Boolean,
     ) {
+        val time =
+            @Composable { modifier: Modifier ->
+                HenshinClock(
+                    clock.time,
+                    glass,
+                    statusBarHeight,
+                    pull,
+                    onClick = clock::onClockClicked,
+                    modifier.element(NotificationsShade.Elements.Clock),
+                )
+            }
         val clear = { viewModel.clear(stackScrollView.get()) }
         val empty =
             @Composable { modifier: Modifier ->
@@ -340,13 +371,7 @@ constructor(
         if (isWide) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    HenshinClock(
-                        clock.time,
-                        glass,
-                        onClick = clock::onClockClicked,
-                        Modifier.element(NotificationsShade.Elements.Clock),
-                        isStacked = true,
-                    )
+                    time(Modifier)
                 }
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.width(HENSHIN_MIDDLE).fillMaxHeight()) {
                     if (viewModel.isEmpty) empty(Modifier)
@@ -359,6 +384,7 @@ constructor(
                             clear,
                             Modifier.element(NotificationsShade.Elements.Dock),
                             isStacked = true,
+                            pull,
                         )
                     }
                 }
@@ -371,6 +397,14 @@ constructor(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxWidth(if (isFullWidth) 1f else .5f).fillMaxHeight()) {
+                if (isFullWidth) {
+                    val top = with(LocalDensity.current) { statusBarHeight.toDp() }
+                    time(
+                        Modifier.padding(top = top)
+                            .onSizeChanged { onClockHeight(it.height) }
+                            .padding(start = 24.dp, top = 10.dp, bottom = 6.dp)
+                    )
+                }
                 if (viewModel.isEmpty) empty(Modifier.align(Alignment.Center))
                 if (hasDock) {
                     HenshinDock(
@@ -380,6 +414,7 @@ constructor(
                         Modifier.align(Alignment.BottomCenter)
                             .element(NotificationsShade.Elements.Dock)
                             .navigationBarsPadding(),
+                        pull = pull,
                     )
                 }
             }
@@ -390,6 +425,7 @@ constructor(
 object NotificationsShade {
     object Elements {
         val Panel = ElementKey("NotificationsShadeOverlayPanel")
+        val HenshinPanel = ElementKey("NotificationsShadeOverlayHenshinPanel")
         val StatusBar = ElementKey("NotificationsShadeOverlayStatusBar")
         val Clock = ElementKey("NotificationsShadeOverlayClock")
         val Dock = ElementKey("NotificationsShadeOverlayDock")

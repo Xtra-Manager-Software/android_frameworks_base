@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,7 +65,16 @@ fun HenshinDock(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
     isStacked: Boolean = false,
+    pull: () -> Float = { 1f },
 ) {
+    val modifier =
+        modifier.graphicsLayer {
+            val part = pull()
+            alpha = ((part - .3f) / .7f).coerceIn(0f, 1f)
+            // They come from where they stay.
+            val way = (1f - part) * 72.dp.toPx()
+            if (isStacked) translationX = way else translationY = way
+        }
     if (isStacked) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -30,6 +30,7 @@ import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.viewModel
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
+import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimShape
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import com.android.systemui.statusbar.notification.stack.ui.viewmodel.NotificationScrollViewModel
@@ -121,6 +122,11 @@ constructor(
                         if (stack.isLayoutRtl) away * (stack.rootView.width - stack.left)
                         else -away * stack.right
                 }
+            }
+
+            launch {
+                val stack = view.asView() as? NotificationStackScrollLayout
+                viewModel.pullFraction.collectTraced { stack?.setPull(it) }
             }
 
             launch { viewModel.animationsEnabled.collectTraced { view.setAnimationsEnabled(it) } }

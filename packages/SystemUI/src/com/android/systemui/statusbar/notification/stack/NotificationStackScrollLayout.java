@@ -545,6 +545,7 @@ public class NotificationStackScrollLayout
      */
     private final Path mRoundedClipPath = new Path();
     private final HenshinFade mHenshinFade = new HenshinFade(getContext());
+    private float mPull = 1f;
 
     /** The clip path defining where we are NOT allowed to draw. */
     private final Path mNegativeRoundedClipPath = new Path();
@@ -6973,9 +6974,27 @@ public class NotificationStackScrollLayout
             boolean result = super.drawChild(canvas, child, drawingTime);
             canvas.restore();
             return result;
+        } else if (mPull != 1f) {
+            return drawPulledChild(canvas, child, drawingTime);
         } else {
             return super.drawChild(canvas, child, drawingTime);
         }
+    }
+
+    /** Lets the cards come out of the status bar while the panel of HenshinOS is pulled. */
+    public void setPull(float pull) {
+        if (pull == mPull) return;
+        mPull = pull;
+        invalidate();
+    }
+
+    /** The cards are closer to each other at first, so that the lower ones come farther. */
+    private boolean drawPulledChild(Canvas canvas, View child, long drawingTime) {
+        canvas.save();
+        canvas.translate(0, (mPull - 1f) * .4f * child.getTranslationY());
+        final boolean result = super.drawChild(canvas, child, drawingTime);
+        canvas.restore();
+        return result;
     }
 
     private boolean shouldSkipBlurForChild(View child) {

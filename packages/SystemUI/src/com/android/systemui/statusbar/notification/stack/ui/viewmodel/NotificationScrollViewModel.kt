@@ -34,6 +34,8 @@ import com.android.systemui.brightness.domain.interactor.BrightnessMirrorShowing
 import com.android.systemui.common.ui.ConfigurationState
 import com.android.systemui.common.ui.domain.interactor.ConfigurationInteractor
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.henshin.glass.HenshinCards
+import com.android.systemui.henshin.shade.PanelPull
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.notifications.ui.NotificationPlaceholderStateStorage
@@ -210,6 +212,17 @@ constructor(
     val awayFraction: Flow<Float> =
         PanelSlide.notificationsAway(sceneInteractor.transitionStateFlow)
             .dumpWhileCollecting("awayFraction")
+
+    /** How far the panel is pulled down. On the lock screen the stack is there already. */
+    val pullFraction: Flow<Float> =
+        combine(
+                PanelPull.notifications(sceneInteractor.transitionStateFlow),
+                sceneInteractor.currentScene,
+                HenshinCards.isOnFlow,
+            ) { pull, scene, isHenshin ->
+                if (isHenshin && !scene.showsNotifications()) pull else 1f
+            }
+            .dumpWhileCollecting("pullFraction")
 
     val qsExpandFraction: Flow<Float> =
         shadeInteractor.qsExpansion.dumpWhileCollecting("qsExpandFraction")

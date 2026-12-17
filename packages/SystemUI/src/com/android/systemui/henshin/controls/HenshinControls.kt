@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -97,6 +98,7 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.henshin.glass.HenshinScreen
 import com.android.systemui.henshin.glass.rememberHenshinScreen
+import com.android.systemui.henshin.shade.PanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.henshin.volume.HenshinLevel
 import com.android.systemui.henshin.volume.HenshinLevelTarget
@@ -226,6 +228,7 @@ internal fun ControlGrid(
     layout: ControlsLayout,
     modifier: Modifier = Modifier,
     held: HeldBlock? = null,
+    pull: () -> Float = { 1f },
     content: @Composable (ControlBlock) -> Unit,
 ) {
     val rows by animateFloatAsState(layout.rows.toFloat(), GLIDE, label = "rows")
@@ -268,10 +271,20 @@ internal fun ControlGrid(
                                     )
                                 )
                             layout(placeable.width, placeable.height) {
-                                placeable.place(
+                                placeable.placeWithLayer(
                                     (x * unit + aside).roundToInt(),
                                     (y * unit).roundToInt(),
-                                )
+                                ) {
+                                    val part = PanelPull.part(pull(), y / rows)
+                                    if (part == 1f) return@placeWithLayer
+                                    // Those below come the farther way, out of the corner.
+                                    val size = .86f + .14f * part
+                                    transformOrigin = TransformOrigin(1f, 0f)
+                                    scaleX = size
+                                    scaleY = size
+                                    alpha = (part * 1.5f).coerceIn(0f, 1f)
+                                    translationY = -(1f - part) * (32.dp.toPx() + y * unit * .35f)
+                                }
                             }
                         },
                 ) {
@@ -291,6 +304,7 @@ fun HenshinControls(
     isListening: () -> Boolean,
     modifier: Modifier = Modifier,
     isWide: Boolean = false,
+    pull: () -> Float = { 1f },
 ) {
     val narrow = viewModel.layout
     var left by remember { mutableIntStateOf(ControlsLayout.COLUMNS) }
@@ -309,6 +323,7 @@ fun HenshinControls(
                 with(density) { (it.width + GAP.toPx() - MIDDLE.toPx()) / WIDE_UNIT.toPx() }.toInt()
             left = (units - ControlsLayout.COLUMNS).coerceAtLeast(ControlsLayout.COLUMNS)
         },
+        pull = pull,
     ) { block ->
         ControlContent(viewModel, block, glass)
     }

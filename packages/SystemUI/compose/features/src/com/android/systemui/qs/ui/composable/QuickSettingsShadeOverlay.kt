@@ -99,6 +99,7 @@ import com.android.systemui.henshin.controls.HenshinToolbar
 import com.android.systemui.henshin.controls.henshinPanelColor
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
+import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -208,6 +209,7 @@ constructor(
         LaunchedEffectWithLifecycle(key1 = Unit) { contentViewModel.detectShadeModeChanges() }
 
         val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
+        val pull = rememberPanelPull(key)
         // Here, so that the picture of the screen is there as early as possible.
         val henshinGlass =
             rememberPanelGlass(henshinControls, contentViewModel.isTransparencyEnabled)
@@ -220,7 +222,9 @@ constructor(
                     .thenIf(showBrightnessMirror) { Modifier.gesturesDisabled() }
         ) {
             OverlayShade(
-                panelElement = QuickSettingsShade.Elements.Panel,
+                panelElement =
+                    if (isHenshin) QuickSettingsShade.Elements.HenshinPanel
+                    else QuickSettingsShade.Elements.Panel,
                 alignmentOnWideScreens = Alignment.End,
                 statusBarHeightPx = contentViewModel.statusBarHeightPx,
                 enableTransparency = contentViewModel.isTransparencyEnabled,
@@ -254,6 +258,7 @@ constructor(
                                 else ChipHighlightModel.Strong,
                             showClock = !isHenshin,
                             showCarrierInsteadOfDate = isHenshin,
+                            startAlpha = { if (isHenshin) (pull() - .3f) / .7f else 1f },
                             modifier = Modifier.element(QuickSettingsShade.Elements.StatusBar),
                         )
                     }
@@ -456,6 +461,7 @@ private fun ContentScope.QuickSettingsLayout(
         val toolbarViewModel =
             rememberViewModel("QuickSettingsLayout") { toolbarViewModelFactory.create() }
 
+        val pull = rememberPanelPull(Overlays.QuickSettingsShade)
         val toolbarModifier =
             Modifier.fillMaxWidth()
                 .requiredHeight(QuickSettingsShade.Dimensions.ToolbarHeight)
@@ -465,7 +471,11 @@ private fun ContentScope.QuickSettingsLayout(
                 toolbarViewModel,
                 henshinGlass,
                 isFullyVisible = { layoutState.isIdle(contentKey) },
-                toolbarModifier,
+                toolbarModifier.graphicsLayer {
+                    val part = pull()
+                    alpha = (part * 1.4f - .2f).coerceIn(0f, 1f)
+                    translationY = -(1f - part) * 32.dp.toPx()
+                },
             )
         } else {
             Toolbar(
@@ -492,6 +502,7 @@ private fun ContentScope.QuickSettingsLayout(
                     henshinGlass,
                     isListening = { true },
                     isWide = isWideHenshin(henshinControls),
+                    pull = pull,
                 )
                 VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
             }
@@ -626,6 +637,7 @@ object QuickSettingsShade {
     object Elements {
         val StatusBar = ElementKey("QuickSettingsShadeOverlayStatusBar")
         val Panel = ElementKey("QuickSettingsShadeOverlayPanel")
+        val HenshinPanel = ElementKey("QuickSettingsShadeOverlayHenshinPanel")
         val Header = ElementKey("QuickSettingsShadeOverlayHeader")
     }
 
