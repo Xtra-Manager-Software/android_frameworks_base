@@ -59,6 +59,7 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.NotificationHeaderView;
+import android.view.SoundEffectConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
@@ -404,6 +405,11 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     }
 
     private void toggleExpansionState(View v, boolean shouldLogExpandClickMetric) {
+        if (isStackFront()) {
+            mNotificationParent.toggleExpansionState(mNotificationParent,
+                    shouldLogExpandClickMetric);
+            return;
+        }
         if (isBundle()
                 || (!shouldShowPublic() && (!mIsMinimized || isExpanded()) && isGroupRoot())) {
             mGroupExpansionChanging = true;
@@ -1219,6 +1225,65 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         return mIsSummaryWithChildren;
     }
 
+    /**
+     * Whether the notifications of this group are cards of their own, which lie on top of each
+     * other until the group is expanded. Only the panel of HenshinOS does that.
+     */
+    public boolean isStack() {
+        return HenshinCards.isOn() && mIsSummaryWithChildren && !isBundle() && !mIsMinimized
+                && !isChildInGroup() && !isOnKeyguard() && !isPinned()
+                && !mHeadsupDisappearRunning && !shouldShowPublic() && !mShowingPublic;
+    }
+
+    /** Whether this is a card of a stack. */
+    public boolean isInStack() {
+        return isChildInGroup() && mNotificationParent.isStack();
+    }
+
+    /** Whether this is the card which a closed stack shows. */
+    public boolean isStackFront() {
+        return isInStack() && !mNotificationParent.areChildrenExpanded()
+                && mNotificationParent.getChildNotificationAt(0) == this;
+    }
+
+    /** The number which the arrow has to show, or 0. */
+    public int getStackNumber() {
+        return isChildInGroup() && mNotificationParent.mChildrenContainer != null
+                ? mNotificationParent.mChildrenContainer.getStackNumber(this) : 0;
+    }
+
+    /** Called if this became or is no longer a stack or a card of one. */
+    public void onStackChanged() {
+        updateBackgroundForGroupState();
+        updateClickAndFocus();
+        mPrivateLayout.updateExpandButtons(isExpandable());
+        mPrivateLayout.requestSelectLayout(false /* needsAnimation */);
+        if (mIsSummaryWithChildren) {
+            // This is called while the places of all notifications are calculated.
+            post(() -> notifyHeightChanged(false /* needsAnimation */, "ENR.onStackChanged"));
+        }
+    }
+
+    @Override
+    public boolean performClick() {
+        if (!isStack() || mChildrenExpanded || areGutsExposed()) {
+            return super.performClick();
+        }
+        playSoundEffect(SoundEffectConstants.CLICK);
+        if (getProvider() != null && getProvider().isMenuVisible()) {
+            animateResetTranslation();
+        } else {
+            toggleExpansionState(this, true /* shouldLogExpandClickMetric */);
+        }
+        return true;
+    }
+
+    @Override
+    protected boolean needsOutline() {
+        if (isStack()) return false;
+        return super.needsOutline();
+    }
+
     @Override
     public boolean areChildrenExpanded() {
         return mChildrenExpanded;
@@ -1503,7 +1568,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private void updateClickAndFocus() {
         boolean normalChild = !isChildInGroup() || isGroupExpanded() ||
                 (getEntryAdapter().isBundled() && isParentGroupExpanded());
-        boolean clickable = mOnClickListener != null && normalChild;
+        boolean clickable = (mOnClickListener != null || isStack()) && normalChild;
         if (isFocusable() != normalChild) {
             setFocusable(normalChild);
         }
@@ -3247,6 +3312,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         if (!mIsSummaryWithChildren && wasSummary) {
             // Reset the 'when' once the row stops being a summary
             mPublicLayout.setNotificationWhen(mEntryAdapter.getWhen());
+            // A stack leaves its ground to the cards.
+            updateBackgroundForGroupState();
         }
         getShowingLayout().updateBackgroundColor(false /* animate */);
         mPrivateLayout.updateExpandButtons(isExpandable());
@@ -4008,15 +4075,17 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
             mShowNoBackground = true;
             mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
         } else if (mIsSummaryWithChildren) {
-            // A card of HenshinOS stays one, with all notifications of the group in it.
-            mShowNoBackground = !mShowGroupBackgroundWhenExpanded && !HenshinCards.isOn()
-                    && isGroupExpanded()
-                    && !isGroupExpansionChanging() && !isUserSwipingToExpandRow();
-            mChildrenContainer.updateHeaderForExpansion(mShowNoBackground);
+            boolean isStack = isStack();
+            mShowNoBackground = isStack || (!mShowGroupBackgroundWhenExpanded
+                    && !HenshinCards.isOn() && isGroupExpanded()
+                    && !isGroupExpansionChanging() && !isUserSwipingToExpandRow());
+            mChildrenContainer.updateHeaderForExpansion(mShowNoBackground && !isStack);
             List<ExpandableNotificationRow> children = mChildrenContainer.getAttachedChildren();
             for (int i = 0; i < children.size(); i++) {
                 children.get(i).updateBackgroundForGroupState();
             }
+        } else if (isInStack()) {
+            mShowNoBackground = false;
         } else if (isChildInGroup()) {
             final int childColor = getShowingLayout().getBackgroundColorForExpansionState();
             if (childColor == Color.TRANSPARENT) {

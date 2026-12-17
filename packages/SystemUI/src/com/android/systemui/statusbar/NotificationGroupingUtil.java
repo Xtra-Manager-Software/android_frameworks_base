@@ -154,6 +154,13 @@ public class NotificationGroupingUtil {
         if (notificationChildren == null || !mRow.isSummaryWithChildren()) {
             return;
         }
+        if (mRow.isStack()) {
+            // Every card tells on its own what it is from.
+            for (ExpandableNotificationRow row : notificationChildren) {
+                restoreChildNotification(row);
+            }
+            return;
+        }
         // Initialize the processors
         for (int compI = 0; compI < mProcessors.size(); compI++) {
             mProcessors.get(compI).init();

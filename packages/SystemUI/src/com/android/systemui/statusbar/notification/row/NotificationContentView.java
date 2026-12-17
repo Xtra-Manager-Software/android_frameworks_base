@@ -47,6 +47,7 @@ import androidx.annotation.MainThread;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.logging.UiEventLogger;
 import com.android.internal.statusbar.IStatusBarService;
+import com.android.internal.widget.NotificationExpandButton;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.RemoteInputController;
@@ -899,8 +900,14 @@ public class NotificationContentView extends FrameLayout implements Notification
         return mContainingNotification.isGroupExpanded();
     }
 
+    private boolean isParentOrThisExpanded() {
+        return isGroupExpanded() || mContainingNotification.isInStack();
+    }
+
     private boolean isParentGroupExpanded() {
-        return mContainingNotification.isParentGroupExpanded();
+        // The cards of a stack are always like those of an expanded group.
+        return mContainingNotification.isParentGroupExpanded()
+                || mContainingNotification.isInStack();
     }
 
     public void setClipTopAmount(int clipTopAmount) {
@@ -1307,7 +1314,7 @@ public class NotificationContentView extends FrameLayout implements Notification
         } else {
             if (noExpandedChild || (mContractedChild != null
                     && viewHeight <= getViewHeight(VISIBLE_TYPE_CONTRACTED)
-                    && (!mIsChildInGroup || isGroupExpanded()
+                    && (!mIsChildInGroup || isParentOrThisExpanded()
                     || !mContainingNotification.isExpanded(true /* allowOnKeyguard */)))) {
                 return VISIBLE_TYPE_CONTRACTED;
             } else if (!noExpandedChild) {
@@ -1884,17 +1891,28 @@ public class NotificationContentView extends FrameLayout implements Notification
                 expandable = false;
             }
         }
+        // The arrow of the first card opens the stack.
+        int stackNumber = mContainingNotification.getStackNumber();
+        expandable |= stackNumber > 0;
         boolean requestLayout = duringLayout && mIsContentExpandable != expandable;
         if (mExpandedChild != null) {
             mExpandedWrapper.updateExpandability(expandable, mExpandClickListener, requestLayout);
+            setStackNumber(mExpandedWrapper, stackNumber);
         }
         if (mContractedChild != null) {
             mContractedWrapper.updateExpandability(expandable, mExpandClickListener, requestLayout);
+            setStackNumber(mContractedWrapper, stackNumber);
         }
         if (mHeadsUpChild != null) {
             mHeadsUpWrapper.updateExpandability(expandable,  mExpandClickListener, requestLayout);
         }
         mIsContentExpandable = expandable;
+    }
+
+    private static void setStackNumber(NotificationViewWrapper wrapper, int number) {
+        if (wrapper.getExpandButton() instanceof NotificationExpandButton button) {
+            button.setNumber(Math.max(1, number));
+        }
     }
 
     /**

@@ -33,6 +33,7 @@ import android.view.LayoutInflater;
 import android.view.NotificationHeaderView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 
@@ -43,6 +44,9 @@ import androidx.compose.ui.platform.ComposeView;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.widget.NotificationExpandButton;
 import com.android.systemui.Flags;
+import com.android.systemui.henshin.glass.HenshinCards;
+import com.android.systemui.henshin.glass.HenshinStackEdges;
+import com.android.systemui.henshin.notifications.NotificationStack;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.statusbar.CrossFadeHelper;
@@ -157,6 +161,24 @@ public class NotificationChildrenContainer extends ViewGroup
     private NotificationChildrenContainerLogger mLogger;
     private ArrayMap<String, RectF> mExpandedClipRect = new ArrayMap<>();
 
+    /** The places of the children while they are cards of HenshinOS. See {@link #isStack()}. */
+    private NotificationStack mStack;
+    private HenshinStackEdges mStackEdges;
+    private final ViewState mStackEdgesState = new ViewState();
+    private boolean mWasStack;
+    private ExpandableNotificationRow mStackFront;
+    private int mStackNumber;
+    private int[] mDrawingOrder = new int[0];
+    private final Path mCardPath = new Path();
+    private int mDrawnPlaces;
+    private final ViewTreeObserver.OnPreDrawListener mStackMoves = () -> {
+        // What a card hides of those behind it changes with every step of an animation.
+        if (mWasStack && getStackPlaces() != mDrawnPlaces) {
+            invalidate();
+        }
+        return true;
+    };
+
     public NotificationChildrenContainer(Context context) {
         this(context, null);
     }
@@ -205,6 +227,10 @@ public class NotificationChildrenContainer extends ViewGroup
         mTranslationForHeader = res.getDimensionPixelOffset(
                 com.android.internal.R.dimen.notification_2025_margin)
                 - getCollapsedHeaderMargin();
+        mStack = new NotificationStack(mHeaderHeight,
+                Math.round(HenshinCards.gap(getContext()))
+                        + res.getDimensionPixelSize(R.dimen.notification_divider_height),
+                HenshinStackEdges.edge(getContext()));
         mHybridGroupManager.initDimens();
         mMinSingleLineHeight = getResources().getDimensionPixelSize(
                 R.dimen.conversation_single_line_face_pile_size);
@@ -254,6 +280,10 @@ public class NotificationChildrenContainer extends ViewGroup
             mBundleHeaderView.layout(0, 0, mBundleHeaderView.getMeasuredWidth(),
                     mBundleHeaderView.getMeasuredHeight());
         }
+        if (mStackEdges != null) {
+            mStackEdges.layout(0, 0, mStackEdges.getMeasuredWidth(),
+                    mStackEdges.getMeasuredHeight());
+        }
     }
 
     @Override
@@ -292,6 +322,13 @@ public class NotificationChildrenContainer extends ViewGroup
             if (child.getVisibility() != GONE) {
                 height += child.getMeasuredHeight() + mDividerHeight;
             }
+        }
+        if (HenshinCards.isOn() && childCount > 0) {
+            // More than what the closed or the open stack needs.
+            height += mStack.openHeight(new int[childCount]) + mStack.closedHeight(0, childCount);
+        }
+        if (mStackEdges != null) {
+            mStackEdges.measure(widthMeasureSpec, newHeightSpec);
         }
         mRealHeight = height;
         if (heightMode != MeasureSpec.UNSPECIFIED) {
@@ -714,6 +751,11 @@ public class NotificationChildrenContainer extends ViewGroup
         if (showingAsLowPriority()) {
             return getHeaderHeight();
         }
+        if (isStack()) {
+            return mChildrenExpanded
+                    ? mStack.openHeight(getStackHeights(false /* likeOpen */))
+                    : getStackClosedHeight();
+        }
         int intrinsicHeight = getCollapsedHeaderMargin() + mCurrentHeaderTranslation;
         int visibleChildren = 0;
         int childCount = mAttachedChildren.size();
@@ -772,6 +814,11 @@ public class NotificationChildrenContainer extends ViewGroup
      * @param parentState  the state of the parent
      */
     public void updateState(ExpandableViewState parentState) {
+        syncStack();
+        if (isStack()) {
+            updateStackState(parentState);
+            return;
+        }
         int childCount = mAttachedChildren.size();
         int yPosition = getCollapsedHeaderMargin() + mCurrentHeaderTranslation;
         boolean firstChild = true;
@@ -924,6 +971,158 @@ public class NotificationChildrenContainer extends ViewGroup
     }
 
     /**
+     * Whether the children are cards on top of each other, which open to a list of cards. This is
+     * how the panel with the notifications of HenshinOS shows a group.
+     */
+    private boolean isStack() {
+        return mContainingNotification != null && mContainingNotification.isStack()
+                && !mAttachedChildren.isEmpty();
+    }
+
+    /** The heights of the children, or those which they have in an open stack. */
+    private int[] getStackHeights(boolean likeOpen) {
+        int[] heights = new int[
+                Math.min(mAttachedChildren.size(), NUMBER_OF_CHILDREN_WHEN_CHILDREN_EXPANDED)];
+        for (int i = 0; i < heights.length; i++) {
+            ExpandableNotificationRow child = mAttachedChildren.get(i);
+            heights[i] = likeOpen ? getStackOpenHeight(child) : child.getIntrinsicHeight();
+        }
+        return heights;
+    }
+
+    private static int getStackOpenHeight(ExpandableNotificationRow child) {
+        return child.isExpanded(true /* allowOnKeyguard */)
+                ? child.getMaxExpandHeight()
+                : child.getShowingLayout().getMinHeight(true /* likeGroupExpanded */);
+    }
+
+    private int getStackClosedHeight() {
+        return mStack.closedHeight(mAttachedChildren.get(0).getShowingLayout().getMinHeight(
+                true /* likeGroupExpanded */), mAttachedChildren.size());
+    }
+
+    /** Makes the children and the header look like a stack, or like a group again. */
+    private void syncStack() {
+        boolean isStack = isStack();
+        ExpandableNotificationRow front =
+                isStack && !mChildrenExpanded ? mAttachedChildren.get(0) : null;
+        int number = front != null ? mUntruncatedChildCount : 0;
+        if (isStack == mWasStack && front == mStackFront && number == mStackNumber) {
+            return;
+        }
+        boolean isOtherStyle = isStack != mWasStack;
+        mWasStack = isStack;
+        mStackFront = front;
+        mStackNumber = number;
+        if (isOtherStyle) {
+            setChildrenDrawingOrderEnabled(isStack);
+            if (isStack && mStackEdges == null) {
+                mStackEdges = new HenshinStackEdges(getContext());
+                addView(mStackEdges);
+            } else if (!isStack && mStackEdges != null) {
+                removeView(mStackEdges);
+                mStackEdges = null;
+            }
+            if (!isStack && mGroupHeader != null) {
+                // A closed stack hides it.
+                mGroupHeader.setAlpha(1f);
+                mGroupHeader.setVisibility(mGroupHeader == mCurrentHeader ? VISIBLE : INVISIBLE);
+            }
+            updateChildrenAppearance();
+            applyRoundnessAndInvalidate();
+            mContainingNotification.onStackChanged();
+        }
+        for (ExpandableNotificationRow child : mAttachedChildren) {
+            child.onStackChanged();
+        }
+    }
+
+    /** The number which the arrow of this child shows, as that opens the stack. */
+    public int getStackNumber(ExpandableNotificationRow child) {
+        return child == mStackFront ? mStackNumber : 0;
+    }
+
+    private void updateStackState(ExpandableViewState parentState) {
+        float opened = mIsUserSwipingToExpandRow
+                ? getGroupExpandFraction() : mChildrenExpanded ? 1f : 0f;
+        int[] heights = getStackHeights(false /* likeOpen */);
+        int[] tops = mStack.tops(heights, opened);
+        mExpandedClipRect.clear();
+        for (int i = 0; i < mAttachedChildren.size(); i++) {
+            ExpandableNotificationRow child = mAttachedChildren.get(i);
+            child.updateChildrenStates();
+            boolean isShown = i < heights.length;
+            ExpandableViewState childState = child.getViewState();
+            childState.height = isShown ? heights[i] : child.getIntrinsicHeight();
+            childState.setYTranslation(tops[Math.min(i, tops.length - 1)],
+                    "NotificationChildrenContainer.updateStackState.child");
+            childState.hidden = false;
+            // The launch of a notification has its own depth.
+            childState.setZTranslation(child.isExpandAnimationRunning()
+                    || mContainingNotification.hasExpandingChild() ? child.getTranslationZ() : 0);
+            childState.hideSensitive = parentState.hideSensitive;
+            childState.belowSpeedBump = parentState.belowSpeedBump;
+            childState.clipTopAmount = 0;
+            // The others come out from behind the first one.
+            childState.setAlpha(i == 0 ? 1f : isShown ? Math.min(1f, 3 * opened) : 0f,
+                    "ncc stack");
+            childState.location = parentState.location;
+            childState.inShelf = parentState.inShelf;
+        }
+        if (mGroupOverFlowState != null) {
+            mGroupOverFlowState.setAlpha(0f, "ncc stack");
+        }
+
+        mStackEdges.setCount(NotificationStack.edges(mAttachedChildren.size()));
+        mStackEdges.setColor(mContainingNotification.calculateBgColor());
+        mStackEdgesState.initFrom(mStackEdges);
+        mStackEdgesState.hidden = false;
+        mStackEdgesState.setYTranslation(tops[0] + heights[0] - mStackEdges.getReach(),
+                "NotificationChildrenContainer.updateStackState.edges");
+        mStackEdgesState.setAlpha(Math.max(0f, 1f - 3 * opened), "ncc stack");
+
+        if (mGroupHeader == null) {
+            return;
+        }
+        mHeaderViewState = initStateForGroupHeader(mHeaderViewState);
+        mHeaderViewState.setZTranslation(mContainingNotification.hasExpandingChild()
+                ? mGroupHeader.getTranslationZ() : 0);
+        mHeaderViewState.setYTranslation(0,
+                "NotificationChildrenContainer.updateStackState.header");
+        mHeaderViewState.setAlpha(opened, "ncc stack");
+        // These are only seen in an open stack, so that they do not need to move.
+        mTopLineViewState = initStateForGroupHeader(mTopLineViewState);
+        mTopLineViewState.setAlpha(1f, "ncc stack");
+        mTopLineViewState.setYTranslation(mGroupHeader.getTopLineTranslation(),
+                "NotificationChildrenContainer.updateStackState.topLine");
+        mExpandButtonViewState = initStateForGroupHeader(mExpandButtonViewState);
+        mExpandButtonViewState.setAlpha(1f, "ncc stack");
+        mExpandButtonViewState.setYTranslation(mGroupHeader.getExpandButtonTranslation(),
+                "NotificationChildrenContainer.updateStackState.expandButton");
+    }
+
+    /** The first child is drawn last, as the others come out from behind it. */
+    @Override
+    protected int getChildDrawingOrder(int childCount, int drawingPosition) {
+        if (drawingPosition == 0 || mDrawingOrder.length != childCount) {
+            mDrawingOrder = new int[childCount];
+            int position = 0;
+            for (int i = 0; i < childCount; i++) {
+                if (!mAttachedChildren.contains(getChildAt(i))) {
+                    mDrawingOrder[position++] = i;
+                }
+            }
+            for (int i = mAttachedChildren.size() - 1; i >= 0; i--) {
+                int index = indexOfChild(mAttachedChildren.get(i));
+                if (index >= 0 && position < childCount) {
+                    mDrawingOrder[position++] = index;
+                }
+            }
+        }
+        return mDrawingOrder[drawingPosition];
+    }
+
+    /**
      * Initialise a new ViewState for the group header or its children, or update and return
      * {@code existingState} if not null.
      */
@@ -1013,7 +1212,7 @@ public class NotificationChildrenContainer extends ViewGroup
         final boolean isExpanding = !showingAsLowPriority()
                 && (mIsUserSwipingToExpandRow || mContainingNotification.isGroupExpansionChanging());
         final boolean dividersVisible = (mChildrenExpanded && mShowDividersWhenExpanded)
-                || (isExpanding && !mHideDividersDuringExpand);
+                || (isExpanding && !mHideDividersDuringExpand && !mWasStack);
         for (int i = 0; i < childCount; i++) {
             ExpandableNotificationRow child = mAttachedChildren.get(i);
             ExpandableViewState viewState = child.getViewState();
@@ -1041,6 +1240,9 @@ public class NotificationChildrenContainer extends ViewGroup
         }
         if (mHeaderViewState != null) {
             mHeaderViewState.applyToView(mGroupHeader);
+        }
+        if (mStackEdges != null) {
+            mStackEdgesState.applyToView(mStackEdges);
         }
         // Only apply the special viewState for the header's children if we're not currently showing
         // the minimized header.
@@ -1075,6 +1277,10 @@ public class NotificationChildrenContainer extends ViewGroup
             } else if (childBottom > layoutEnd) {
                 clipBottomAmount = (int) (childBottom - layoutEnd);
             }
+            if (mWasStack && child.getAlpha() == 0f && child.getViewState().getAlpha() == 0f) {
+                // Behind the first one, where it must not be touched.
+                visible = false;
+            }
 
             boolean isVisible = child.getVisibility() == VISIBLE;
             if (visible != isVisible) {
@@ -1103,7 +1309,80 @@ public class NotificationChildrenContainer extends ViewGroup
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnPreDrawListener(mStackMoves);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnPreDrawListener(mStackMoves);
+        super.onDetachedFromWindow();
+    }
+
+    /** Changes whenever a card of a stack moves over another one. */
+    private int getStackPlaces() {
+        int places = 1;
+        int count = Math.min(
+                mAttachedChildren.size(), NUMBER_OF_CHILDREN_WHEN_CHILDREN_EXPANDED);
+        float bottom = 0;
+        for (int i = 0; i < count; i++) {
+            ExpandableNotificationRow child = mAttachedChildren.get(i);
+            float top = child.getTranslationY();
+            if (i == 0 || top < bottom) {
+                places = 31 * places + Float.hashCode(top);
+                places = 31 * places + child.getActualHeight();
+            }
+            bottom = Math.max(bottom, top + child.getActualHeight());
+        }
+        return places;
+    }
+
+    @Override
+    protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (mWasStack) {
+            mDrawnPlaces = getStackPlaces();
+        }
+        super.dispatchDraw(canvas);
+    }
+
+    /** The cards can be seen through, so that nothing may be drawn behind one of them. */
+    private void clipCardsInFront(Canvas canvas, View child) {
+        int index = mAttachedChildren.indexOf(child);
+        if (index < 0) {
+            if (child != mGroupHeader) return;
+            index = 1;
+        }
+        float radius = HenshinCards.radius(getContext(), 0f);
+        for (int i = 0; i < index; i++) {
+            ExpandableNotificationRow front = mAttachedChildren.get(i);
+            float top = front.getTranslationY();
+            float bottom = top + front.getActualHeight();
+            if (front.getVisibility() != VISIBLE || bottom <= child.getTranslationY()
+                    || top >= child.getTranslationY() + child.getHeight()) {
+                continue;
+            }
+            float left = front.getTranslation();
+            mCardPath.rewind();
+            mCardPath.addRoundRect(left, top, left + front.getWidth(), bottom, radius, radius,
+                    Direction.CW);
+            canvas.clipOutPath(mCardPath);
+        }
+    }
+
+    @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (!mWasStack || mAttachedChildren.isEmpty()) {
+            return drawClippedChild(canvas, child, drawingTime);
+        }
+        canvas.save();
+        clipCardsInFront(canvas, child);
+        boolean result = drawClippedChild(canvas, child, drawingTime);
+        canvas.restore();
+        return result;
+    }
+
+    private boolean drawClippedChild(@NonNull Canvas canvas, View child, long drawingTime) {
         boolean isCanvasChanged = false;
 
         Path clipPath = mChildClipPath;
@@ -1175,7 +1454,7 @@ public class NotificationChildrenContainer extends ViewGroup
         final boolean isExpansionChanging = !showingAsLowPriority()
                 && (mIsUserSwipingToExpandRow || mContainingNotification.isGroupExpansionChanging());
         final boolean dividersVisible = (mChildrenExpanded && mShowDividersWhenExpanded)
-                || (isExpansionChanging && !mHideDividersDuringExpand);
+                || (isExpansionChanging && !mHideDividersDuringExpand && !mWasStack);
         for (int i = childCount - 1; i >= 0; i--) {
             ExpandableNotificationRow child = mAttachedChildren.get(i);
             ExpandableViewState viewState = child.getViewState();
@@ -1209,11 +1488,18 @@ public class NotificationChildrenContainer extends ViewGroup
             }
             mGroupOverFlowState.animateTo(mOverflowNumber, properties);
         }
+        if (mStackEdges != null) {
+            mStackEdgesState.animateTo(mStackEdges, properties);
+        }
         if (mGroupHeader != null) {
             if (mHeaderViewState != null) {
                 // TODO(389839492): For Groups in Bundles mGroupHeader might be initialized
                 //  but mHeaderViewState is null.
-                mHeaderViewState.applyToView(mGroupHeader);
+                if (mWasStack) {
+                    mHeaderViewState.animateTo(mGroupHeader, properties);
+                } else {
+                    mHeaderViewState.applyToView(mGroupHeader);
+                }
             }
 
             if (mCurrentHeader instanceof NotificationHeaderView groupHeader) {
@@ -1439,6 +1725,9 @@ public class NotificationChildrenContainer extends ViewGroup
             return getMinHeight(NUMBER_OF_CHILDREN_WHEN_SYSTEM_EXPANDED, true
                     /* likeHighPriority */);
         }
+        if (isStack()) {
+            return mStack.openHeight(getStackHeights(true /* likeOpen */));
+        }
         int maxContentHeight = getCollapsedHeaderMargin() + mCurrentHeaderTranslation
                 + getAdditionalExpandedHeaderMargin();
         int visibleChildren = 0;
@@ -1466,6 +1755,14 @@ public class NotificationChildrenContainer extends ViewGroup
         }
         mActualHeight = actualHeight;
         float fraction = getGroupExpandFraction();
+        if (isStack()) {
+            for (ExpandableNotificationRow child : mAttachedChildren) {
+                child.setFinalActualHeight((int) NotificationUtils.interpolate(
+                        child.getShowingLayout().getMinHeight(true /* likeGroupExpanded */),
+                        getStackOpenHeight(child), fraction));
+            }
+            return;
+        }
         boolean showingLowPriority = showingAsLowPriority();
         updateHeaderTransformation();
         int maxAllowedVisibleChildren = getMaxAllowedVisibleChildren(true /* forceCollapsed */);
@@ -1494,6 +1791,9 @@ public class NotificationChildrenContainer extends ViewGroup
     }
 
     public float getGroupExpandFraction() {
+        if (isStack()) {
+            return mStack.opened(mActualHeight, getStackClosedHeight(), getMaxContentHeight());
+        }
         int visibleChildrenExpandedHeight = showingAsLowPriority() ? getMaxContentHeight()
                 : getVisibleChildrenExpandHeight();
         int minExpandHeight = getCollapsedHeight();
@@ -1561,6 +1861,9 @@ public class NotificationChildrenContainer extends ViewGroup
             int headerTranslation) {
         if (!likeHighPriority && showingAsLowPriority()) {
             return getHeaderHeight();
+        }
+        if (isStack()) {
+            return getStackClosedHeight();
         }
         int minExpandHeight = getCollapsedHeaderMargin() + headerTranslation;
         int visibleChildren = 0;
@@ -1643,6 +1946,11 @@ public class NotificationChildrenContainer extends ViewGroup
     }
 
     public int getPositionInLinearLayout(View childInGroup) {
+        if (isStack()) {
+            int[] tops = mStack.tops(getStackHeights(true /* likeOpen */), 1f /* opened */);
+            int index = mAttachedChildren.indexOf(childInGroup);
+            return index >= 0 && index < tops.length ? tops[index] : 0;
+        }
         int position = getCollapsedHeaderMargin() + mCurrentHeaderTranslation
                 + getAdditionalExpandedHeaderMargin();
 
@@ -1707,6 +2015,7 @@ public class NotificationChildrenContainer extends ViewGroup
     @Override
     public void applyRoundnessAndInvalidate() {
         boolean last = true;
+        boolean isStack = isStack();
         if (getRoundableHeaderWrapper() != null) {
             getRoundableHeaderWrapper().requestTopRoundness(
                     /* value = */ getTopRoundness(),
@@ -1731,8 +2040,8 @@ public class NotificationChildrenContainer extends ViewGroup
                         NotificationSectionsManager.Companion.getGROUPING_DISABLED_SECTION());
             }
             child.requestRoundness(
-                    /* top = */ 0f,
-                    /* bottom = */ last ? getBottomRoundness() : 0f,
+                    /* top = */ isStack ? 1f : 0f,
+                    /* bottom = */ isStack ? 1f : last ? getBottomRoundness() : 0f,
                     /* sourceType = */ FROM_PARENT,
                     /* animate = */ false);
             last = false;
