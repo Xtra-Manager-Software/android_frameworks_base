@@ -74,10 +74,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.max
@@ -415,7 +417,7 @@ fun ContentScope.OverlayShadeHeader(
                         Clock(textColor = notificationsHighlight.foregroundColor)
                     }
                     if (showCarrierInsteadOfDate) {
-                        ShadeCarrierGroup(viewModel)
+                        ShadeCarrierGroup(viewModel, isBeside = true)
                     } else {
                         VariableDayDate(
                             longerDateText = viewModel.longerDateText,
@@ -732,10 +734,13 @@ private fun CarrierTextWithSubscriptionId(
 }
 
 @Composable
-private fun CarrierTextNoSubscriptionId(viewModel: ShadeHeaderViewModel) {
+private fun CarrierTextNoSubscriptionId(viewModel: ShadeHeaderViewModel, isBeside: Boolean) {
     Text(
         text = viewModel.carrierText.toString(),
-        modifier = Modifier.basicMarquee(),
+        // Beside the cutout there is less room, where a text in motion would never be whole.
+        modifier = if (isBeside) Modifier else Modifier.basicMarquee(),
+        fontSize = if (isBeside) 13.sp else TextUnit.Unspecified,
+        overflow = if (isBeside) TextOverflow.Ellipsis else TextOverflow.Clip,
         color = ShadeHeader.Colors.textColor,
         style =
             TextStyle(
@@ -748,9 +753,13 @@ private fun CarrierTextNoSubscriptionId(viewModel: ShadeHeaderViewModel) {
 }
 
 @Composable
-private fun ShadeCarrierGroup(viewModel: ShadeHeaderViewModel, modifier: Modifier = Modifier) {
+private fun ShadeCarrierGroup(
+    viewModel: ShadeHeaderViewModel,
+    modifier: Modifier = Modifier,
+    isBeside: Boolean = false,
+) {
     if (StatusBarMobileIconKairos.isEnabled) {
-        ShadeCarrierGroupKairos(viewModel, modifier)
+        ShadeCarrierGroupKairos(viewModel, modifier, isBeside)
         return
     }
 
@@ -760,7 +769,7 @@ private fun ShadeCarrierGroup(viewModel: ShadeHeaderViewModel, modifier: Modifie
 
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (mobileSubIds.isEmpty()) {
-            CarrierTextNoSubscriptionId(viewModel)
+            CarrierTextNoSubscriptionId(viewModel, isBeside)
         } else {
             for (subId in mobileSubIds) {
                 CarrierTextWithSubscriptionId(viewModel, subId, textColor, inverseTextColor)
@@ -773,6 +782,7 @@ private fun ShadeCarrierGroup(viewModel: ShadeHeaderViewModel, modifier: Modifie
 private fun ShadeCarrierGroupKairos(
     viewModel: ShadeHeaderViewModel,
     modifier: Modifier = Modifier,
+    isBeside: Boolean = false,
 ) {
     val textColor = ShadeHeader.Colors.textColor
     val inverseTextColor = ShadeHeader.Colors.inverseTextColor
@@ -783,7 +793,7 @@ private fun ShadeCarrierGroupKairos(
             name = nameTag("ShadeCarrierGroupKairos"),
         ) { iconsViewModel: MobileIconsViewModelKairosComposeWrapper ->
             if (iconsViewModel.icons.isEmpty()) {
-                CarrierTextNoSubscriptionId(viewModel)
+                CarrierTextNoSubscriptionId(viewModel, isBeside)
             } else {
                 for ((subId, icon) in iconsViewModel.icons) {
                     CarrierTextWithSubscriptionIdKairos(

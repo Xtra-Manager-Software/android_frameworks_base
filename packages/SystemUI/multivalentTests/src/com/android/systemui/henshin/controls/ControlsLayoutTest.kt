@@ -121,6 +121,14 @@ class ControlsLayoutTest {
     }
 
     @Test
+    fun card_thatGetsLower_takesTheOneBelowWithIt() {
+        val low = layout.resized(LINKS, ControlSize(8, 3))
+        assertEquals(3, low[MEDIA]?.y)
+        assertEquals(6, low.resized(LINKS, ControlSize(8, 6))[MEDIA]?.y)
+        check(low)
+    }
+
+    @Test
     fun resize_atTheEdge_movesInwards() {
         val wide = layout.moved("torch", 9, 9).resized("torch", ControlSize(6, 3))
         assertEquals(6, wide["torch"]?.x)

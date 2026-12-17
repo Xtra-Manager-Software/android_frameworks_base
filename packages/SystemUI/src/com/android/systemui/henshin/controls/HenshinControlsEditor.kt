@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -198,7 +199,9 @@ private fun EditGrid(
     val empty = glass.soft.copy(alpha = .22f)
     ControlGrid(
         shown,
-        Modifier.onSizeChanged {
+        // The corners of the blocks at the edge are where the back gesture starts.
+        Modifier.systemGestureExclusion()
+            .onSizeChanged {
                 column = (it.width + with(density) { GAP.toPx() }) / ControlsLayout.COLUMNS
             }
             .drawBehind {

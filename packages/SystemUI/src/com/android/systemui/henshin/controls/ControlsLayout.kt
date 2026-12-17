@@ -87,6 +87,21 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
     fun resized(id: String, size: ControlSize): ControlsLayout {
         val block = get(id) ?: return this
         val target = block.copy(x = block.x.coerceAtMost(COLUMNS - size.width), size = size)
+        if (size.height < block.size.height && size.width == block.size.width) {
+            // The card below it follows, so that no gap opens between them.
+            val less = block.size.height - size.height
+            return ControlsLayout(
+                    blocks.map {
+                        when {
+                            it.id == id -> target
+                            it.isFlexible && it.x == block.x && it.y == block.bottom ->
+                                it.copy(y = it.y - less)
+                            else -> it
+                        }
+                    }
+                )
+                .placed(target)
+        }
         val others = blocks.filter { it.id != id }
         val wider = size.width - block.size.width
         val aside = others.shifted(block.y until block.bottom, block.right, wider)

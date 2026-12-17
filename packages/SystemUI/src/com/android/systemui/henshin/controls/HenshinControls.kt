@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -410,6 +411,7 @@ private fun SliderBlock(
                 }
             }
             .block(glass)
+            .then(if (isLying) Modifier.systemGestureExclusion() else Modifier)
             .trackSemantics(track)
             .pointerInput(track, isLying) {
                 awaitEachGesture {
