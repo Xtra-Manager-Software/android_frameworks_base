@@ -58,6 +58,10 @@ fun TransitionBuilder.toNotificationsShadeTransition(
 
     fractionRange(start = .16f, end = 0.8f) { fade(NotificationsShade.Elements.StatusBar) }
     fractionRange(start = .33f, end = 0.8f) { fade(Notifications.Elements.StackPlaceholder) }
+    fractionRange(start = .4f, end = 0.9f) {
+        fade(NotificationsShade.Elements.Dock)
+        fade(NotificationsShade.Elements.Empty)
+    }
     fractionRange(end = .5f) { fade(OverlayShade.Elements.Scrim) }
 }
 

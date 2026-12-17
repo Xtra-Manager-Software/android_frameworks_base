@@ -23,7 +23,10 @@ import android.annotation.Nullable;
 import android.annotation.StringRes;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,6 +35,8 @@ import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 
+import com.android.internal.graphics.ColorUtils;
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.row.StackScrollerDecorView;
 
@@ -147,5 +152,17 @@ public class SectionHeaderView extends StackScrollerDecorView {
     void setForegroundColors(@ColorInt int onSurface, @ColorInt int onSurfaceVariant) {
         mLabelView.setTextColor(onSurface);
         mClearAllButton.setImageTintList(ColorStateList.valueOf(onSurfaceVariant));
+        if (HenshinCards.isOn()) {
+            // A quiet title in line with the text of the clock, and a round button.
+            mLabelView.setTextColor(onSurfaceVariant);
+            mLabelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            int side = (int) (12 * getResources().getDisplayMetrics().density);
+            mContents.setPadding(side, 0, 0, 0);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(ColorUtils.setAlphaComponent(onSurface, 28));
+            int inset = (int) (9 * getResources().getDisplayMetrics().density);
+            mClearAllButton.setBackground(new InsetDrawable(circle, inset));
+        }
     }
 }

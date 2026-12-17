@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package com.android.systemui.henshin.glass
+package com.android.systemui.henshin.notifications
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable

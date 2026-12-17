@@ -20,6 +20,7 @@ import android.annotation.SuppressLint
 import android.graphics.RectF
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.media.controls.domain.pipeline.interactor.MediaCarouselInteractor
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -110,6 +111,10 @@ constructor(
             flowOf(false)
         }
 
+    /** Emits anew when the style changes too. */
+    private val shadeModeWithStyle =
+        combine(shadeModeInteractor.shadeMode, HenshinCards.isOnFlow) { mode, _ -> mode }
+
     val shouldShowEmptyShadeView: Flow<AnimatedValue<Boolean>> by lazy {
         combine(
                 activeNotificationsInteractor.areAnyNotificationsPresent,
@@ -117,7 +122,7 @@ constructor(
                 shadeInteractor.qsExpansion
                     .map { it >= QS_EXPANSION_THRESHOLD }
                     .distinctUntilChanged(),
-                shadeModeInteractor.shadeMode,
+                shadeModeWithStyle,
                 notificationStackInteractor.isShowingOnLockscreen,
             ) { hasNotifications, hasMedia, qsExpandedEnough, shadeMode, isShowingOnLockscreen ->
                 val dualShade = shadeMode is ShadeMode.Dual
@@ -130,6 +135,7 @@ constructor(
                     // Hide the empty shade when QS is close to being full screen (in single shade).
                     // We use this instead of isQsFullscreen to avoid some flickering.
                     qsExpandedEnough && singleShade -> VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
+                    dualShade && HenshinCards.isOn -> VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
                     // Do not show the empty shade if the lockscreen is visible (including AOD
                     // b/228790482 and bouncer b/267060171), except if the shade is opened on top.
                     isShowingOnLockscreen -> VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
@@ -256,7 +262,7 @@ constructor(
             flowOf(AnimatedValue.NotAnimating(false))
         } else {
             combine(
-                    shadeModeInteractor.shadeMode,
+                    shadeModeWithStyle,
                     activeNotificationsInteractor.areAnyNotificationsPresent,
                     userSetupInteractor.isUserSetUp,
                     notificationStackInteractor.isShowingOnLockscreen,
@@ -272,6 +278,9 @@ constructor(
                     val dualShade = shadeMode is ShadeMode.Dual
                     val singleShade = shadeMode is ShadeMode.Single
                     when {
+                        // HenshinOS has its own buttons below the notifications.
+                        dualShade && HenshinCards.isOn ->
+                            VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
                         // Hide the footer when there are no notifications, unless it's Dual Shade.
                         !dualShade && !hasNotifications -> VisibilityChange.DISAPPEAR_WITH_ANIMATION
                         // Hide the footer until the user setup is complete, to prevent access

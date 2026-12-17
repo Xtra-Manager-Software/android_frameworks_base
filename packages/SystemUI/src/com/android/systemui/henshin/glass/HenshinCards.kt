@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.kyant.backdrop.effects.LensEffect
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * What the cards of the notifications need to look like the blocks of the control center. They are
@@ -51,10 +53,13 @@ object HenshinCards {
     var glass: Glass? = null
         private set
 
-    /** Whether each notification is a card of its own. */
+    private val style = MutableStateFlow(false)
+    val isOnFlow = style.asStateFlow()
+
+    /** Whether the notifications are cards on their own in a panel of HenshinOS. */
     @JvmStatic
-    var isOn = false
-        private set
+    val isOn: Boolean
+        get() = style.value
 
     private var corner = HenshinGlass.corner(HenshinGlass.DEFAULT_CORNER)
 
@@ -76,8 +81,8 @@ object HenshinCards {
     fun setStyle(isOn: Boolean, roundness: Int) {
         val corner = HenshinGlass.corner(roundness)
         if (isOn == this.isOn && corner == this.corner) return
-        this.isOn = isOn
         this.corner = corner
+        style.value = isOn
         listeners.toList().forEach { it.onStyleChange() }
     }
 

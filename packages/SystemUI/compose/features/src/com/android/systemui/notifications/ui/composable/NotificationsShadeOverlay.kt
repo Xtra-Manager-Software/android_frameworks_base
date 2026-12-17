@@ -20,13 +20,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
@@ -52,7 +59,12 @@ import com.android.systemui.henshin.controls.henshinPanelColor
 import com.android.systemui.henshin.controls.henshinScrimColor
 import com.android.systemui.henshin.controls.rememberPanelGlass
 import com.android.systemui.henshin.glass.HenshinCardsGlass
-import com.android.systemui.henshin.glass.HenshinClock
+import com.android.systemui.henshin.notifications.HENSHIN_DOCK
+import com.android.systemui.henshin.notifications.HenshinClock
+import com.android.systemui.henshin.notifications.HenshinDock
+import com.android.systemui.henshin.notifications.HenshinEmpty
+import com.android.systemui.henshin.notifications.HenshinNotificationsViewModel
+import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -87,6 +99,7 @@ constructor(
     private val stackScrollView: Lazy<NotificationScrollView>,
     private val jankMonitor: InteractionJankMonitor,
     private val henshinControls: HenshinControlsRepository,
+    private val henshinFactory: HenshinNotificationsViewModel.Factory,
 ) : Overlay {
     override val key = Overlays.NotificationsShade
 
@@ -142,6 +155,17 @@ constructor(
         val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
         val henshinGlass = rememberPanelGlass(henshinControls, viewModel.isTransparencyEnabled)
         if (isHenshin) HenshinCardsGlass(henshinGlass)
+        val henshin =
+            rememberViewModel("NotificationsShadeOverlay.henshin") { henshinFactory.create() }
+        // The keyboard needs the room while a notification is answered.
+        val hasDock = isHenshin && !henshin.isReplying
+        val bottomPadding =
+            if (hasDock) {
+                HENSHIN_DOCK +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            } else {
+                notificationStackPadding
+            }
 
         OverlayShade(
             panelElement = NotificationsShade.Elements.Panel,
@@ -228,7 +252,7 @@ constructor(
                     shouldPunchHoleBehindScrim = false,
                     isTransparencyEnabled = viewModel.isTransparencyEnabled,
                     stackTopPadding = notificationStackPadding,
-                    stackBottomPadding = { notificationStackPadding },
+                    stackBottomPadding = { bottomPadding },
                     aboveNotifications = { modifier ->
                         if (viewModel.showMedia) {
                             Element(
@@ -255,6 +279,50 @@ constructor(
                 )
             }
         }
+
+        if (isHenshin) {
+            HenshinSurroundings(
+                henshin,
+                henshinGlass,
+                hasDock,
+                isAtEnd = !isFullWidth && viewModel.alignmentOnWideScreens == Alignment.End,
+            )
+        }
+    }
+
+    /** What HenshinOS has around the notifications, which themselves lie in a view above this. */
+    @Composable
+    private fun ContentScope.HenshinSurroundings(
+        viewModel: HenshinNotificationsViewModel,
+        glass: HenshinGlass,
+        hasDock: Boolean,
+        isAtEnd: Boolean,
+    ) {
+        val isFullWidth = LocalSceneContainerPreloadedResources.current.isFullWidthShade
+        Box(
+            contentAlignment = if (isAtEnd) Alignment.TopEnd else Alignment.TopStart,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(Modifier.fillMaxWidth(if (isFullWidth) 1f else .5f).fillMaxHeight()) {
+                if (viewModel.isEmpty) {
+                    HenshinEmpty(
+                        viewModel.emptyText,
+                        glass,
+                        Modifier.align(Alignment.Center).element(NotificationsShade.Elements.Empty),
+                    )
+                }
+                if (hasDock) {
+                    HenshinDock(
+                        viewModel,
+                        glass,
+                        onClear = { viewModel.clear(stackScrollView.get()) },
+                        Modifier.align(Alignment.BottomCenter)
+                            .element(NotificationsShade.Elements.Dock)
+                            .navigationBarsPadding(),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -262,5 +330,7 @@ object NotificationsShade {
     object Elements {
         val Panel = ElementKey("NotificationsShadeOverlayPanel")
         val StatusBar = ElementKey("NotificationsShadeOverlayStatusBar")
+        val Dock = ElementKey("NotificationsShadeOverlayDock")
+        val Empty = ElementKey("NotificationsShadeOverlayEmpty")
     }
 }

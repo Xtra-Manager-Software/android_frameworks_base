@@ -130,6 +130,19 @@ constructor(
             .flowOn(bgDispatcher)
     }
 
+    /** Why the panel is empty, for a design that has a picture of its own. */
+    val plainText: Flow<String> by lazy {
+        combine(
+                zenModeInteractor.modesHidingNotifications,
+                primaryLocale,
+                hasFilteredOutSeenNotifications,
+            ) { modes, locale, isLocked ->
+                if (isLocked) context.getString(R.string.unlock_to_see_notif_text)
+                else formatModesString(locale, modes)
+            }
+            .flowOn(bgDispatcher)
+    }
+
     private fun formatModesString(locale: Locale?, modes: ActiveZenModes): String {
         // Create a string that is either "No notifications" if no modes are filtering them
         // out, or something like "Notifications paused by SomeMode" otherwise.
