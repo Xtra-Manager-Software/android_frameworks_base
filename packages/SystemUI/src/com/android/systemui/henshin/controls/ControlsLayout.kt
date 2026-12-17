@@ -27,7 +27,7 @@ data class ControlBlock(val id: String, val x: Int, val y: Int, val size: Contro
  * The free grid of the control center. Blocks never overlap, cells may stay empty, but there are no
  * empty rows. Every change returns a new layout.
  */
-data class ControlsLayout(val blocks: List<ControlBlock>) {
+data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COLUMNS) {
     val rows: Int = blocks.maxOfOrNull { it.bottom } ?: 0
 
     operator fun get(id: String): ControlBlock? = blocks.firstOrNull { it.id == id }
@@ -58,6 +58,27 @@ data class ControlsLayout(val blocks: List<ControlBlock>) {
                 done + done.firstGap(block.id, block.size)
             }
         )
+
+    /**
+     * The same blocks side by side, for a wide and low screen: the large ones in the left half, the
+     * tiles in the right one. Tiles go to the left only where that keeps the grid lower.
+     */
+    fun wide(): ControlsLayout {
+        val (large, tiles) = inOrder().partition { it.id in SPECIAL }
+        val left =
+            large.fold(emptyList<ControlBlock>()) { done, block ->
+                done + done.firstGap(block.id, block.size)
+            }
+        val all =
+            tiles.fold(left) { done, tile ->
+                val right = done.firstGap(tile.id, tile.size, from = COLUMNS)
+                val other = done.firstGap(tile.id, tile.size)
+                done + if (other.bottom < right.bottom && other.y >= left.rows()) other else right
+            }
+        return ControlsLayout(all, 2 * COLUMNS)
+    }
+
+    private fun List<ControlBlock>.rows() = maxOfOrNull { it.bottom } ?: 0
 
     /**
      * Brings the blocks in line with the tiles of the user, which can change in other places too. A
@@ -92,10 +113,14 @@ data class ControlsLayout(val blocks: List<ControlBlock>) {
         return ControlsLayout(blocks.map { it.copy(y = used.indexOf(it.y)) })
     }
 
-    private fun List<ControlBlock>.firstGap(id: String, size: ControlSize): ControlBlock {
+    private fun List<ControlBlock>.firstGap(
+        id: String,
+        size: ControlSize,
+        from: Int = 0,
+    ): ControlBlock {
         var y = 0
         while (true) {
-            for (x in 0..COLUMNS - size.width) {
+            for (x in from..from + COLUMNS - size.width) {
                 val block = ControlBlock(id, x, y, size)
                 if (none { it.overlaps(block) }) return block
             }

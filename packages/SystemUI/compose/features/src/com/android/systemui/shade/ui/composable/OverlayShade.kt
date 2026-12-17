@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,7 @@ fun ContentScope.OverlayShade(
     onScrimClicked: () -> Unit,
     modifier: Modifier = Modifier,
     panelColor: Color = Colors.panelBackground(enableTransparency),
+    fillsWidth: Boolean = false,
     onBackgroundPlaced: (bounds: Rect, topCornerRadius: Float, bottomCornerRadius: Float) -> Unit =
         { _, _, _ ->
         },
@@ -94,7 +96,11 @@ fun ContentScope.OverlayShade(
         Box(
             modifier =
                 Modifier.fillMaxSize()
-                    .panelContainerPadding(isFullWidth, alignmentOnWideScreens, statusBarHeightPx),
+                    .panelContainerPadding(
+                        isFullWidth,
+                        if (fillsWidth) Alignment.CenterHorizontally else alignmentOnWideScreens,
+                        statusBarHeightPx,
+                    ),
             contentAlignment = panelAlignment,
         ) {
             Panel(
@@ -109,7 +115,10 @@ fun ContentScope.OverlayShade(
                                 label = "OverlayShade",
                             )
                         }
-                        .width(Dimensions.PanelWidth)
+                        .then(
+                            if (fillsWidth) Modifier.fillMaxWidth()
+                            else Modifier.width(Dimensions.PanelWidth)
+                        )
                         // TODO(440566878): Investigate if this can be optimized by replacing with
                         // onLayoutRectChanged.
                         .onPlaced { coordinates ->

@@ -116,6 +116,8 @@ import kotlinx.coroutines.launch
 
 internal val ROW = 74.dp
 internal val GAP = 12.dp
+/** More space between the two halves of a wide grid. */
+private val MIDDLE = 24.dp
 internal val BLOCK_CORNER = 26.dp
 private val SUN_BRIGHT = Color(0xFFFFC65C)
 private val SUN_DEEP = Color(0xFFE98A1F)
@@ -190,7 +192,10 @@ internal fun ControlGrid(
                             measurable,
                             constraints ->
                             val gap = GAP.toPx()
-                            val column = (constraints.maxWidth + gap) / ControlsLayout.COLUMNS
+                            val half = ControlsLayout.COLUMNS
+                            val middle = if (layout.columns > half) MIDDLE.toPx() else 0f
+                            val column = (constraints.maxWidth + gap - middle) / layout.columns
+                            val aside = middle * (x - half + 1).coerceIn(0f, 1f)
                             val row = ROW.toPx() + gap
                             val placeable =
                                 measurable.measure(
@@ -200,7 +205,10 @@ internal fun ControlGrid(
                                     )
                                 )
                             layout(placeable.width, placeable.height) {
-                                placeable.place((x * column).roundToInt(), (y * row).roundToInt())
+                                placeable.place(
+                                    (x * column + aside).roundToInt(),
+                                    (y * row).roundToInt(),
+                                )
                             }
                         },
                 ) {
@@ -219,8 +227,10 @@ fun HenshinControls(
     glass: HenshinGlass,
     isListening: () -> Boolean,
     modifier: Modifier = Modifier,
+    isWide: Boolean = false,
 ) {
-    val layout = viewModel.layout
+    val narrow = viewModel.layout
+    val layout = remember(narrow, isWide) { if (isWide) narrow.wide() else narrow }
     val hasLinks = layout[ControlsLayout.LINKS] != null
     val shown =
         layout.blocks.mapNotNull { viewModel.tile(it.id) } +

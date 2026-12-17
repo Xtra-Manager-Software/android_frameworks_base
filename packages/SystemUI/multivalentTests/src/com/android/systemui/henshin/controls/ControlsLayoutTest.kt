@@ -102,4 +102,25 @@ class ControlsLayoutTest {
             layout.blocks.any { y >= it.y && y < it.bottom },
         )
     }
+
+    @Test
+    fun wide_separatesLargeBlocksAndTiles() {
+        val tiles = (1..12).map { "t$it" }
+        val wide = ControlsLayout.START.withTiles(tiles, emptySet()).wide()
+
+        assertEquals(8, wide.columns)
+        assertEquals(3, wide.rows)
+        assertTrue(wide.blocks.filter { it.id in tiles }.all { it.x >= 4 })
+        assertTrue(wide.blocks.filter { it.id !in tiles }.all { it.right <= 4 })
+    }
+
+    @Test
+    fun wide_usesTheLeftHalfForManyTiles() {
+        val wide = ControlsLayout.START.withTiles((1..20).map { "t$it" }, emptySet()).wide()
+
+        assertEquals(4, wide.rows)
+        for (a in wide.blocks) for (b in wide.blocks) {
+            if (a.id != b.id) assertFalse(a.overlaps(b))
+        }
+    }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -114,8 +115,11 @@ fun HenshinControlsEditor(
                 editMode.stopEditing()
             }
         }
-        Line(stringResource(R.string.henshin_edit_hint), glass.soft, 12.sp, lines = 2)
-        Spacer(Modifier.height(12.dp))
+        // A phone on its side needs the room for the blocks.
+        if (LocalConfiguration.current.screenHeightDp >= 480) {
+            Line(stringResource(R.string.henshin_edit_hint), glass.soft, 12.sp, lines = 2)
+            Spacer(Modifier.height(12.dp))
+        }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             if (isAdding) {
                 Choices(viewModel, glass)

@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,7 +59,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.dimensionResource
@@ -214,6 +217,11 @@ constructor(
                 enableTransparency = contentViewModel.isTransparencyEnabled,
                 panelColor =
                     henshinPanelColor(henshinControls, contentViewModel.isTransparencyEnabled),
+                fillsWidth =
+                    isWideHenshin(henshinControls) &&
+                        !quickSettingsContainerViewModel.editModeViewModel.isEditing
+                            .collectAsStateWithLifecycle()
+                            .value,
                 onScrimClicked = contentViewModel::onScrimClicked,
                 onBackgroundPlaced = { bounds, topCornerRadius, bottomCornerRadius ->
                     contentViewModel.onShadeOverlayBoundsChanged(bounds)
@@ -252,6 +260,18 @@ constructor(
             )
         }
     }
+}
+
+/**
+ * Whether the control center of HenshinOS lies over the whole width. A phone on its side is too low
+ * for the column, which a larger screen has in its corner.
+ */
+@Composable
+private fun isWideHenshin(henshinControls: HenshinControlsRepository): Boolean {
+    val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
+    return isHenshin &&
+        !LocalSceneContainerPreloadedResources.current.isFullWidthShade &&
+        LocalConfiguration.current.screenHeightDp < 480
 }
 
 /** The possible states of the `ShadeBody`. */
@@ -307,6 +327,8 @@ private fun ContentScope.QuickSettingsContainer(
             Modifier.focusRequester(focusRequester)
                 .focusable()
                 .onLayoutRectChanged { currentHeight = it.height }
+                // A tap between the controls is not one on the scrim, which closes the panel.
+                .pointerInput(Unit) { detectTapGestures() }
                 .semantics { paneTitle = accessibilityTitle }
                 .sysuiResTag("quick_settings_container"),
         targetState =
@@ -430,6 +452,7 @@ private fun ContentScope.QuickSettingsLayout(
                     controls,
                     rememberPanelGlass(henshinControls, isTransparencyEnabled),
                     isListening = { true },
+                    isWide = isWideHenshin(henshinControls),
                 )
                 VerticalSeparator(QuickSettingsShade.Dimensions.VerticalPadding)
             }
