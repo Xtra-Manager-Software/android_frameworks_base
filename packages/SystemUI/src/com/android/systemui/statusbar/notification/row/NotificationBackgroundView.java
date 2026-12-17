@@ -256,14 +256,21 @@ public class NotificationBackgroundView extends View implements Dumpable,
     /** Glass instead of the color, if the panel has some and if the app did not choose a color. */
     private void drawCard(Canvas canvas, Drawable drawable) {
         if (drawable == mBackground && drawable instanceof LayerDrawable layers
-                && Color.alpha(mTintColor) < 255 && !mExpandAnimationRunning
-                && mHenshinCard.draw(canvas, drawable.getBounds(), mCornerRadii, mTintColor)) {
+                && (Color.alpha(mTintColor) < 255 || isPlain()) && !mExpandAnimationRunning
+                && mHenshinCard.draw(canvas, drawable.getBounds(), mCornerRadii,
+                        isPlain() ? Color.TRANSPARENT : mTintColor)) {
             for (int i = 1; i < layers.getNumberOfLayers(); i++) {
                 layers.getDrawable(i).draw(canvas);
             }
             return;
         }
         drawable.draw(canvas);
+    }
+
+    /** Whether this has the opaque color, which cards without a color get if nothing is blurred. */
+    private boolean isPlain() {
+        return Color.alpha(mTintColor) == 255 && mTintColor == mContext.getColor(
+                com.android.internal.R.color.materialColorSurfaceContainer);
     }
 
     @Override

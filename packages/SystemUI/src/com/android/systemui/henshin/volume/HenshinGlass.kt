@@ -74,6 +74,7 @@ class HenshinGlass(
         const val MATERIAL = "henshin_panel_material"
         const val SOLID = 1
         val BLUR = 28.dp
+        private val NIGHT_BLOCK = Color(0xFF222934)
 
         fun corner(roundness: Int): Dp =
             if (roundness < DEFAULT_CORNER) lerp(8.dp, 26.dp, roundness / 50f)
@@ -86,7 +87,7 @@ class HenshinGlass(
 
         /** The shade over the screen, on which the glass of a panel lies. */
         fun veil(isNight: Boolean, intensity: Int, isSolid: Boolean = false): Color =
-            if (isSolid) if (isNight) Color(0xDB07090D) else Color(0xE0E3E8F0)
+            if (isSolid) if (isNight) Color(0xF207090D) else Color(0xF2E3E8F0)
             else if (isNight) Color(0xFF090C12).copy(alpha = .40f + .18f * intensity / 100)
             else Color(0xFFF1F5FB).copy(alpha = .48f + .20f * intensity / 100)
 
@@ -107,14 +108,16 @@ class HenshinGlass(
             }
             return if (isNight)
                 HenshinGlass(
-                    tint = Color(0xFF11141B).copy(alpha = alpha(.58f, .36f, .92f)),
+                    tint =
+                        if (isSolid) NIGHT_BLOCK
+                        else Color(0xFF11141B).copy(alpha = alpha(.58f, .36f, .92f)),
                     rimTop = Color.White.copy(alpha = if (isSolid) .14f else .30f),
                     rimBottom = Color.White.copy(alpha = .08f),
                     ink = Color(0xFFF2F4F8),
                     soft = Color(0xFFB4BCCB),
                     well = Color.White.copy(alpha = .10f),
                     block =
-                        if (isSolid) Color(0xFF222934)
+                        if (isSolid) NIGHT_BLOCK
                         else if (screen != null)
                             Color(0xFF2B3342).copy(alpha = alpha(.34f, .10f, .84f))
                         else Color.White.copy(alpha = .11f),

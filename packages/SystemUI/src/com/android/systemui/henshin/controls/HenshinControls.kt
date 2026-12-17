@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -209,10 +210,12 @@ private fun Modifier.glassBlock(glass: HenshinGlass, screen: HenshinScreen, colo
     )
 
 private fun Modifier.plainBlock(glass: HenshinGlass, color: () -> Color) =
-    drawBehind {
+    drawWithContent {
             val radius = CornerRadius(glass.corner.toPx())
             val line = 1.dp.toPx()
             drawRoundRect(color(), cornerRadius = radius)
+            // The edge is above the content, as some blocks have a ground of their own.
+            drawContent()
             drawRoundRect(
                 Brush.verticalGradient(listOf(glass.blockRim, Color.Transparent)),
                 topLeft = Offset(line / 2, line / 2),
