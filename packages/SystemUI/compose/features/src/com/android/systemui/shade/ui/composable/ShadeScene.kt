@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.LowestZIndexContentPicker
@@ -253,6 +254,23 @@ private fun ContentScope.ShadeScene(
             shadeSession = shadeSession,
             jankMonitor = jankMonitor,
             onEmptySpaceClick = onEmptySpaceClick,
+        )
+        return
+    }
+
+    val isHenshin by viewModel.henshin.repository.isHenshin.collectAsStateWithLifecycle()
+    if (isHenshin) {
+        HenshinSingleShade(
+            tag = "ShadeScene",
+            notificationStackScrollView = notificationStackScrollView,
+            viewModel = viewModel,
+            headerViewModel = headerViewModel,
+            notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+            notificationRulesParentViewModel = notificationRulesParentViewModel,
+            jankMonitor = jankMonitor,
+            shadeSession = shadeSession,
+            onEmptySpaceClick = onEmptySpaceClick,
+            modifier = modifier,
         )
     } else {
         // Compose SingleShade even if we're in Dual shade mode; the view-model will take care of

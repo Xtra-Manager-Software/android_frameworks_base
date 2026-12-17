@@ -36,12 +36,12 @@ import com.android.systemui.common.ui.domain.interactor.ConfigurationInteractor
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.henshin.shade.PanelPull
+import com.android.systemui.henshin.shade.PanelSlide
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.notifications.ui.NotificationPlaceholderStateStorage
 import com.android.systemui.notifications.ui.YSpace
 import com.android.systemui.res.R
-import com.android.systemui.henshin.shade.PanelSlide
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
@@ -220,7 +220,8 @@ constructor(
                 sceneInteractor.currentScene,
                 HenshinCards.isOnFlow,
             ) { pull, scene, isHenshin ->
-                if (isHenshin && !scene.showsNotifications()) pull else 1f
+                val isPulled = scene == Scenes.Shade || !scene.showsNotifications()
+                if (isHenshin && isPulled) pull else 1f
             }
             .dumpWhileCollecting("pullFraction")
 

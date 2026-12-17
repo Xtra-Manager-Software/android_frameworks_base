@@ -135,7 +135,8 @@ constructor(
                     // Hide the empty shade when QS is close to being full screen (in single shade).
                     // We use this instead of isQsFullscreen to avoid some flickering.
                     qsExpandedEnough && singleShade -> VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
-                    dualShade && HenshinCards.isOn -> VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
+                    (dualShade || singleShade) && HenshinCards.isOn ->
+                        VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
                     // Do not show the empty shade if the lockscreen is visible (including AOD
                     // b/228790482 and bouncer b/267060171), except if the shade is opened on top.
                     isShowingOnLockscreen -> VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
@@ -279,7 +280,7 @@ constructor(
                     val singleShade = shadeMode is ShadeMode.Single
                     when {
                         // HenshinOS has its own buttons below the notifications.
-                        dualShade && HenshinCards.isOn ->
+                        (dualShade || singleShade) && HenshinCards.isOn ->
                             VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
                         // Hide the footer when there are no notifications, unless it's Dual Shade.
                         !dualShade && !hasNotifications -> VisibilityChange.DISAPPEAR_WITH_ANIMATION

@@ -25,6 +25,8 @@
     <string name="henshin_edit_none">No controls found</string>
     <!-- Names of large blocks of the control center [CHAR LIMIT=20] -->
     <string name="henshin_block_brightness">Brightness</string>
+    <!-- Button beside the slider for the brightness [CHAR LIMIT=NONE] -->
+    <string name="henshin_auto_brightness">Automatic brightness</string>
     <string name="henshin_block_volume">Volume</string>
     <string name="henshin_block_links">Connections</string>
     <string name="henshin_block_media">Media player</string>

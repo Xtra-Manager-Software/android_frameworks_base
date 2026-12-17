@@ -18,6 +18,7 @@
 
 package com.android.systemui.scene.ui.composable.transitions
 
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +26,8 @@ import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.transformation.seekSharedElementToOffsetUntilRelease
+import com.android.systemui.henshin.glass.HenshinCards
+import com.android.systemui.henshin.shade.PanelPull
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings
 import com.android.systemui.shade.ui.composable.Shade
@@ -36,6 +39,10 @@ fun TransitionBuilder.toSingleShadeTransition(
     durationScale: Double = 1.0,
     seekAnimation: Boolean = false,
 ) {
+    if (HenshinCards.isOn) {
+        henshinSingleShadeTransition()
+        return
+    }
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
 
     val isLargeScreenPortrait = singleShadeMarginHorizontalPx > 0
@@ -72,6 +79,14 @@ fun TransitionBuilder.toSingleShadeTransition(
             offset = { fromOffset, toOffset -> Offset(0f, maxOf(fromOffset.y, toOffset.y)) },
         )
     }
+}
+
+/** Only what cannot move by itself. See [PanelPull] for the rest. */
+private fun TransitionBuilder.henshinSingleShadeTransition() {
+    spec = spring(dampingRatio = .84f, stiffness = 300f)
+    fractionRange(end = .75f) { fade(Shade.Elements.BackgroundScrim) }
+    fractionRange(end = .35f) { fade(Shade.Elements.ShadeHeader) }
+    fractionRange(start = .12f, end = .7f) { fade(Notifications.Elements.StackPlaceholder) }
 }
 
 private val DefaultDuration = 500.milliseconds

@@ -10,11 +10,14 @@ import com.android.compose.animation.scene.ElementMatcher
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.compose.animation.scene.UserActionDistance
 import com.android.compose.animation.scene.transformation.offsetSharedElementWithAnchor
+import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.media.remedia.ui.compose.Media.Elements.MediaCarousel
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.shared.ui.QuickSettings.SHARED_TILE_PICKER_THRESHOLD
 import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.shade.ui.composable.HenshinShade
+import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -32,6 +35,14 @@ fun TransitionBuilder.shadeToQuickSettingsTransition(
     }
 
     translate(Notifications.Elements.NotificationScrim, Edge.Bottom)
+    if (HenshinCards.isOn) {
+        fractionRange(end = .4f) {
+            fade(Shade.Elements.ShadeHeader)
+            fade(Elements.QuickQuickSettingsAndMedia)
+            fade(HenshinShade.Elements.Dock)
+            fade(HenshinShade.Elements.Empty)
+        }
+    }
     timestampRange(endMillis = 83) { fade(Elements.FooterActions) }
 
     fractionRange(start = 0.43f, end = 1f - SHARED_TILE_PICKER_THRESHOLD) {

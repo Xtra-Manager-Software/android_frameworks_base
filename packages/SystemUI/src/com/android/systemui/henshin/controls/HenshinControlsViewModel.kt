@@ -38,6 +38,7 @@ class HenshinControlsViewModel
 @AssistedInject
 constructor(
     @Assisted scope: CoroutineScope,
+    @Assisted private val panel: ControlsPanel,
     private val repository: HenshinControlsRepository,
     private val tilesInteractor: CurrentTilesInteractor,
     brightnessFactory: BrightnessSliderViewModel.Factory,
@@ -67,12 +68,19 @@ constructor(
     private val leaving = MutableStateFlow(emptySet<String>())
 
     val layout: ControlsLayout by
-        combine(repository.layout, tilesInteractor.currentTiles, leaving) { saved, tiles, leaving ->
+        combine(repository.layout(panel), tilesInteractor.currentTiles, leaving) {
+                saved,
+                tiles,
+                leaving ->
                 arrange(saved, tiles, leaving)
             }
             .hydratedStateOf(
                 initialValue =
-                    arrange(repository.layout.value, tilesInteractor.currentTiles.value, emptySet())
+                    arrange(
+                        repository.layout(panel).value,
+                        tilesInteractor.currentTiles.value,
+                        emptySet(),
+                    )
             )
 
     val brightness = brightnessFactory.create(supportsMirroring = false)
@@ -92,6 +100,21 @@ constructor(
     /** What is in the card with the connections. The first two have a name. */
     val links: List<TileViewModel>
         get() = LINKS.mapNotNull { specs -> specs.firstNotNullOfOrNull(::tile) }
+
+    val wifi: TileViewModel?
+        get() = link(0)
+
+    val bluetooth: TileViewModel?
+        get() = link(1)
+
+    val cellular: TileViewModel?
+        get() = link(3)
+
+    private fun link(index: Int) = LINKS[index].firstNotNullOfOrNull(::tile)
+
+    /** The first tiles, for the small part of the one panel. */
+    val firstTiles: List<TileViewModel>
+        get() = layout.tiles.filter { it !in IN_LINKS }.mapNotNull(::tile).take(FIRST)
 
     override suspend fun onActivated() {
         coroutineScope {
@@ -123,7 +146,7 @@ constructor(
     fun change(layout: ControlsLayout) {
         if (layout == this.layout) return
         record()
-        repository.save(layout)
+        repository.save(panel, layout)
     }
 
     fun remove(id: String) {
@@ -133,25 +156,25 @@ constructor(
             leaving.update { it + id }
             tilesInteractor.removeTiles(listOf(TileSpec.create(id)))
         }
-        repository.save(rest)
+        repository.save(panel, rest)
     }
 
     fun add(id: String) {
         record()
-        repository.save(layout.added(id))
+        repository.save(panel, layout.added(id))
         if (id !in ControlsLayout.SPECIAL) tilesInteractor.addTile(TileSpec.create(id))
     }
 
     fun undo() {
         val (layout, tiles) = history.removeLastOrNull() ?: return
         if (tiles != tilesInteractor.currentTilesSpecs) tilesInteractor.setTiles(tiles)
-        repository.save(layout)
+        repository.save(panel, layout)
     }
 
     /** The places of the beginning. The tiles stay. */
     fun reset() {
         record()
-        repository.save(null)
+        repository.save(panel, null)
     }
 
     /** Whether the card with the connections already has this tile. */
@@ -165,7 +188,7 @@ constructor(
     }
 
     private fun arrange(saved: ControlsLayout?, tiles: List<TileModel>, leaving: Set<String>) =
-        (saved ?: ControlsLayout.START).withTiles(tiles.map { it.spec.spec } - leaving, IN_LINKS)
+        (saved ?: panel.start).withTiles(tiles.map { it.spec.spec } - leaving, IN_LINKS)
 
     private fun create(choice: List<String>) {
         for (spec in choice) {
@@ -181,10 +204,12 @@ constructor(
 
     @AssistedFactory
     interface Factory {
-        fun create(scope: CoroutineScope): HenshinControlsViewModel
+        fun create(scope: CoroutineScope, panel: ControlsPanel): HenshinControlsViewModel
     }
 
     companion object {
+        private const val FIRST = 5
+
         /** The first of each line, which this phone has. */
         private val LINKS =
             listOf(

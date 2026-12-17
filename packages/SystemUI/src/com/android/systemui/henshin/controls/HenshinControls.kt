@@ -135,7 +135,12 @@ private val SUN_DEEP = Color(0xFFE98A1F)
 
 /** The colors of a panel of HenshinOS, whose blocks are of glass if the screen can be blurred. */
 @Composable
-fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean): HenshinGlass {
+fun rememberPanelGlass(
+    repository: HenshinControlsRepository,
+    isBlurred: Boolean,
+    /** Each time a panel opens, it needs a new picture of what is behind it. */
+    isOpen: Boolean = true,
+): HenshinGlass {
     val intensity by repository.glassIntensity.collectAsStateWithLifecycle()
     val roundness by repository.corner.collectAsStateWithLifecycle()
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
@@ -144,7 +149,7 @@ fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean
     val screen =
         rememberHenshinScreen(
             repository.screenCapture,
-            isWanted = isHenshin && !isSolid,
+            isWanted = isHenshin && !isSolid && isOpen,
             HenshinGlass.frost(intensity),
         )
     return remember(intensity, isNight, isBlurred, screen, roundness, isSolid) {
@@ -258,7 +263,7 @@ internal fun ControlContent(
 // Sliders
 
 @Composable
-private fun BrightnessBlock(
+internal fun BrightnessBlock(
     viewModel: BrightnessSliderViewModel,
     size: ControlSize,
     glass: HenshinGlass,
@@ -418,7 +423,7 @@ private fun SliderBlock(
 // Tiles
 
 @Composable
-private fun rememberTileState(tile: TileViewModel): Pair<TileUiState, IconProvider> {
+internal fun rememberTileState(tile: TileViewModel): Pair<TileUiState, IconProvider> {
     val resources = LocalResources.current
     val state by
         produceState(
@@ -440,7 +445,7 @@ private fun Context.load(icon: IconProvider): Icon =
 private val TileUiState.isOn
     get() = visualState == Tile.STATE_ACTIVE
 
-private val TileUiState.isOff
+internal val TileUiState.isOff
     get() = visualState == Tile.STATE_UNAVAILABLE
 
 @Composable
@@ -501,7 +506,7 @@ private fun TileButton(
 }
 
 @Composable
-private fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlass) {
+internal fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlass) {
     val (state, icon) = rememberTileState(tile)
     val isWide = size.width > ControlsLayout.CELL
     // A wide tile with two functions shows its state on the icon only.

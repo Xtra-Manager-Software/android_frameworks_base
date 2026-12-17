@@ -46,6 +46,10 @@ data class ControlBlock(val id: String, val x: Int, val y: Int, val size: Contro
 data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COLUMNS) {
     val rows: Int = blocks.maxOfOrNull { it.bottom } ?: 0
 
+    /** The specs of the tiles, from the first to the last. */
+    val tiles: List<String>
+        get() = inOrder().filter { it.isTile }.map { it.id }
+
     operator fun get(id: String): ControlBlock? = blocks.firstOrNull { it.id == id }
 
     /** Puts [id] at a place, for moves without a finger. */
@@ -569,6 +573,17 @@ data class ControlsLayout(val blocks: List<ControlBlock>, val columns: Int = COL
                     ControlBlock(VOLUME, 2, 0, ControlSize(2, 9)),
                     ControlBlock(LINKS, 4, 0, ControlSize(8, 6)),
                     ControlBlock(MEDIA, 4, 6, ControlSize(8, 3)),
+                )
+            )
+
+        /** For a list, which is as wide as the notifications. */
+        val LIST =
+            ControlsLayout(
+                listOf(
+                    ControlBlock(LINKS, 0, 0, ControlSize(6, 6)),
+                    ControlBlock(MEDIA, 6, 0, ControlSize(6, 6)),
+                    ControlBlock(BRIGHTNESS, 0, 6, ControlSize(12, 2)),
+                    ControlBlock(VOLUME, 0, 8, ControlSize(12, 2)),
                 )
             )
     }

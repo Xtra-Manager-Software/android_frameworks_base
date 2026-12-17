@@ -17,11 +17,14 @@
 package com.android.systemui.scene.ui.composable.transitions
 
 import com.android.compose.animation.scene.TransitionBuilder
+import com.android.systemui.henshin.glass.HenshinCards
+import com.android.systemui.henshin.shade.PanelPull
 
 fun TransitionBuilder.goneToSingleShadeTransition(
     singleShadeMarginHorizontalPx: Float,
     durationScale: Double = 1.0,
 ) {
+    if (HenshinCards.isOn) distance = PanelPull.DISTANCE
     toSingleShadeTransition(
         singleShadeMarginHorizontalPx = singleShadeMarginHorizontalPx,
         durationScale = durationScale,

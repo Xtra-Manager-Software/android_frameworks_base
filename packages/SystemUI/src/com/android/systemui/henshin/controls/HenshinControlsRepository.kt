@@ -74,10 +74,12 @@ constructor(
             .map { it.coerceIn(0, 100) }
             .stateIn(scope, SharingStarted.Eagerly, HenshinGlass.DEFAULT_CORNER)
 
-    private val current = MutableStateFlow<ControlsLayout?>(null)
+    private val current =
+        ControlsPanel.entries.associateWith { MutableStateFlow<ControlsLayout?>(null) }
 
     /** Null until the user changes something. */
-    val layout: StateFlow<ControlsLayout?> = current.asStateFlow()
+    fun layout(panel: ControlsPanel): StateFlow<ControlsLayout?> =
+        current.getValue(panel).asStateFlow()
 
     init {
         // The notifications are cards of the same shape.
@@ -91,18 +93,20 @@ constructor(
                 .map { it.id }
                 .distinctUntilChanged()
                 .collectLatest { user ->
-                    current.value =
-                        withContext(background) {
-                            preferences(user).getString(LAYOUT, null)?.let(::parse)
-                        }
+                    for ((panel, layout) in current) {
+                        layout.value =
+                            withContext(background) {
+                                preferences(user).getString(panel.key, null)?.let(::parse)
+                            }
+                    }
                 }
         }
     }
 
-    fun save(layout: ControlsLayout?) {
-        current.value = layout
+    fun save(panel: ControlsPanel, layout: ControlsLayout?) {
+        current.getValue(panel).value = layout
         preferences(users.getSelectedUserInfo().id).edit {
-            if (layout == null) remove(LAYOUT) else putString(LAYOUT, write(layout))
+            if (layout == null) remove(panel.key) else putString(panel.key, write(layout))
         }
     }
 
@@ -146,6 +150,5 @@ constructor(
         const val CORNER = "henshin_controls_corner"
         const val GLASS_INTENSITY = "henshin_glass_intensity"
         const val FILE = "henshin_controls"
-        const val LAYOUT = "grid"
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -32,13 +33,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.gesture.effect.OffsetOverscrollEffect
@@ -74,6 +84,8 @@ import kotlinx.coroutines.launch
  * @param scrollableScrim The composable for the scrollable notification scrim. The callback
  *   provides the height of the content.
  * @param cutoutInsetsProvider A provider for the display cutout insets.
+ * @param isHeaderScrolled Whether the media and quick settings header moves up with the scrim,
+ *   instead of being covered by it. For scrims that can be seen through.
  */
 @Composable
 fun ContentScope.SingleShadeNestedScrollLayout(
@@ -90,6 +102,7 @@ fun ContentScope.SingleShadeNestedScrollLayout(
         @Composable
         (onContentHeightChanged: (Int) -> Unit, isScrimAtRest: () -> Boolean) -> Unit,
     cutoutInsetsProvider: () -> WindowInsets?,
+    isHeaderScrolled: Boolean = false,
 ) {
     val coroutineScope = shadeSession.sessionCoroutineScope(key = "SingleShadeNestedScrollLayout")
     val composeViewRoot = LocalView.current
@@ -192,7 +205,17 @@ fun ContentScope.SingleShadeNestedScrollLayout(
                         statusBarHeader()
                     }
                 },
-                { mediaAndQqsHeader() },
+                {
+                    if (isHeaderScrolled) {
+                        Box(Modifier.fadeAtTop { scrimOffset.value < 0f }) {
+                            Box(Modifier.offset { IntOffset(0, scrimOffset.value.roundToInt()) }) {
+                                mediaAndQqsHeader()
+                            }
+                        }
+                    } else {
+                        mediaAndQqsHeader()
+                    }
+                },
                 {
                     val flingBehavior = ScrollableDefaults.flingBehavior()
                     Box(
@@ -286,6 +309,24 @@ fun ContentScope.SingleShadeNestedScrollLayout(
         }
     }
 }
+
+/** What scrolls out at the top fades there. Otherwise nothing is cut. */
+private fun Modifier.fadeAtTop(isFading: () -> Boolean): Modifier =
+    graphicsLayer {
+            clip = isFading()
+            compositingStrategy =
+                if (clip) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        }
+        .drawWithContent {
+            drawContent()
+            if (!isFading()) return@drawWithContent
+            val height = 24.dp.toPx().coerceAtMost(size.height)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = height),
+                size = Size(size.width, height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 /**
  * The scroll connection used to offset the scrim depending on the current offset and the scroll

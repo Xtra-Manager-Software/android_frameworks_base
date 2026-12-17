@@ -43,6 +43,7 @@ fun HenshinToolbar(
     glass: HenshinGlass,
     isFullyVisible: () -> Boolean,
     modifier: Modifier = Modifier,
+    hasEdit: Boolean = true,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -53,7 +54,7 @@ fun HenshinToolbar(
             rememberViewModel("HenshinToolbar") {
                 viewModel.editModeButtonViewModelFactory.create()
             }
-        if (edit.isEditButtonVisible) {
+        if (hasEdit && edit.isEditButtonVisible) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(BUTTON).block(glass),

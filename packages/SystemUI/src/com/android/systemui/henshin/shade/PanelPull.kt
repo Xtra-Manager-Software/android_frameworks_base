@@ -14,6 +14,7 @@ import com.android.compose.animation.scene.FixedDistance
 import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.systemui.scene.shared.model.Overlays
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.utils.coroutines.flow.flatMapLatestConflated
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,6 +38,9 @@ object PanelPull {
                     PanelSlide.isSliding(it) -> flowOf(1f)
                     it.toContent == Overlays.NotificationsShade -> it.progress
                     it.fromContent == Overlays.NotificationsShade ->
+                        it.progress.map { progress -> 1f - progress }
+                    it.isTransitioning(Scenes.Gone, Scenes.Shade) -> it.progress
+                    it.isTransitioning(Scenes.Shade, Scenes.Gone) ->
                         it.progress.map { progress -> 1f - progress }
                     else -> flowOf(1f)
                 }
@@ -63,7 +67,8 @@ fun ContentScope.rememberPanelPull(content: ContentKey): () -> Float =
                     !state.isTransitioningBetween(
                         Overlays.NotificationsShade,
                         Overlays.QuickSettingsShade,
-                    )
+                    ) &&
+                    !state.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
             if (isPull) (state as TransitionState.Transition).progressTo(content) else 1f
         }
     }

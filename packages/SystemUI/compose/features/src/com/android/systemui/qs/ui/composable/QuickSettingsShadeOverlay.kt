@@ -90,6 +90,7 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
+import com.android.systemui.henshin.controls.ControlsPanel
 import com.android.systemui.henshin.controls.HENSHIN_SIDE
 import com.android.systemui.henshin.controls.HENSHIN_TOOLBAR_GAP
 import com.android.systemui.henshin.controls.HenshinControls
@@ -376,7 +377,7 @@ private fun ContentScope.QuickSettingsContainer(
                     val scope = rememberCoroutineScope()
                     HenshinControlsEditor(
                         rememberViewModel("QuickSettingsContainer.editor", key = scope) {
-                            henshinControlsFactory.create(scope)
+                            henshinControlsFactory.create(scope, ControlsPanel.SEPARATE)
                         },
                         henshinGlass,
                         side = sidePadding(isHenshin),
@@ -501,7 +502,7 @@ private fun ContentScope.QuickSettingsLayout(
             val scope = rememberCoroutineScope()
             val controls =
                 rememberViewModel("QuickSettingsLayout.henshin", key = scope) {
-                    henshinControlsFactory.create(scope)
+                    henshinControlsFactory.create(scope, ControlsPanel.SEPARATE)
                 }
             HenshinControls(
                 controls,

@@ -6,6 +6,7 @@
 package com.android.systemui.henshin.controls
 
 import com.android.systemui.brightness.ui.viewmodel.brightnessSliderViewModelFactory
+import com.android.systemui.henshin.glass.HenshinScreenCapture
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.kosmos.testDispatcher
@@ -18,6 +19,7 @@ import com.android.systemui.statusbar.notificationShadeWindowController
 import com.android.systemui.user.data.repository.userRepository
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.audioStreamSliderViewModelFactory
 import kotlinx.coroutines.CoroutineScope
+import org.mockito.kotlin.mock
 
 val Kosmos.henshinControlsRepository by
     Kosmos.Fixture {
@@ -27,15 +29,17 @@ val Kosmos.henshinControlsRepository by
             fakeSecureSettingsRepository,
             fakeUserFileManager,
             userRepository,
+            HenshinScreenCapture(mock(), testDispatcher),
         )
     }
 
 val Kosmos.henshinControlsViewModelFactory by
     Kosmos.Fixture {
         object : HenshinControlsViewModel.Factory {
-            override fun create(scope: CoroutineScope) =
+            override fun create(scope: CoroutineScope, panel: ControlsPanel) =
                 HenshinControlsViewModel(
                     scope,
+                    panel,
                     henshinControlsRepository,
                     currentTilesInteractor,
                     brightnessSliderViewModelFactory,

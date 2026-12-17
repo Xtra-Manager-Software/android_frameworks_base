@@ -47,7 +47,6 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.plugins.statusbar.StatusBarStateController
-import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeExpansionChangeEvent
 import com.android.systemui.shade.ShadeExpansionListener
 import com.android.systemui.shade.data.repository.ShadeDisplaysRepository
@@ -306,7 +305,7 @@ constructor(
         }
 
         // Nothing is seen through the solid panels of HenshinOS. Waking up still blurs.
-        if (HenshinCards.isSolid && shadeModeInteractor.isDualShade) {
+        if (HenshinCards.isSolid && !shadeModeInteractor.isSplitShade) {
             blur = min(blur, wakeAndUnlockBlurRadius.toInt())
         }
 

@@ -505,4 +505,19 @@ class ControlsLayoutTest {
         const val GAP = 16f
         val TILE = ControlSize(3, 4)
     }
+
+    @Test
+    fun list_hasTheTilesOfTheUserInTheirOrder_belowTheLargeBlocks() {
+        val tiles = listOf("torch", "wifi", "rotation", "nfc", "saver", "cast")
+        val list = ControlsPanel.COMBINED.start.withTiles(tiles, setOf("wifi"))
+        assertEquals(tiles - "wifi", list.tiles)
+        assertEquals(10, list["torch"]?.y)
+        check(list)
+    }
+
+    @Test
+    fun panels_areSavedUnderNamesOfTheirOwn() {
+        // The first one is in the files of those who used it before there were two.
+        assertEquals(listOf("grid", "combined"), ControlsPanel.entries.map { it.key })
+    }
 }

@@ -17,6 +17,7 @@
     <string name="henshin_edit_search">Cari kontrol</string>
     <string name="henshin_edit_none">Kontrol tidak ditemukan</string>
     <string name="henshin_block_brightness">Kecerahan</string>
+    <string name="henshin_auto_brightness">Kecerahan otomatis</string>
     <string name="henshin_block_volume">Volume</string>
     <string name="henshin_block_links">Koneksi</string>
     <string name="henshin_block_media">Pemutar media</string>
