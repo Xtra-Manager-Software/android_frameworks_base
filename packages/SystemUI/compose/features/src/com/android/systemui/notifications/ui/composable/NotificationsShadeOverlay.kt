@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.UserAction
@@ -49,6 +50,9 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.henshin.controls.HenshinControlsRepository
 import com.android.systemui.henshin.controls.henshinPanelColor
 import com.android.systemui.henshin.controls.henshinScrimColor
+import com.android.systemui.henshin.controls.rememberPanelGlass
+import com.android.systemui.henshin.glass.HenshinCardsGlass
+import com.android.systemui.henshin.glass.HenshinClock
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
@@ -135,6 +139,10 @@ constructor(
         val animatedBlurRadiusPx: Float by
             animateFloatAsState(targetValue = targetBlurRadiusPx, label = "NSOverlay-blurRadius")
 
+        val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
+        val henshinGlass = rememberPanelGlass(henshinControls, viewModel.isTransparencyEnabled)
+        if (isHenshin) HenshinCardsGlass(henshinGlass)
+
         OverlayShade(
             panelElement = NotificationsShade.Elements.Panel,
             alignmentOnWideScreens = viewModel.alignmentOnWideScreens,
@@ -156,6 +164,8 @@ constructor(
                         notificationsHighlight = ChipHighlightModel.Strong,
                         quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
                         showClock = !isFullWidth,
+                        // The date is beside the large clock.
+                        showCarrierInsteadOfDate = isHenshin && isFullWidth,
                         modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
                     )
                 }
@@ -178,7 +188,19 @@ constructor(
                         paneTitle = accessibilityTitle
                     }
             ) {
-                if (isFullWidth) {
+                if (isFullWidth && isHenshin) {
+                    val clockViewModel =
+                        rememberViewModel("NotificationsShadeOverlay.clock") {
+                            viewModel.shadeHeaderViewModelFactory.create()
+                        }
+                    HenshinClock(
+                        clockViewModel.time,
+                        henshinGlass,
+                        onClick = clockViewModel::onClockClicked,
+                        Modifier.padding(horizontal = notificationStackPadding + 8.dp)
+                            .padding(bottom = 8.dp),
+                    )
+                } else if (isFullWidth) {
                     Box(
                         Modifier.padding(
                             start = notificationStackPadding,

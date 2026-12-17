@@ -11,6 +11,7 @@ import androidx.core.content.edit
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.henshin.glass.HenshinScreenCapture
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.settings.UserFileManager
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -71,6 +73,12 @@ constructor(
     val layout: StateFlow<ControlsLayout?> = current.asStateFlow()
 
     init {
+        // The notifications are cards of the same shape.
+        scope.launch {
+            combine(isHenshin, corner, ::Pair).collect { (isHenshin, corner) ->
+                HenshinCards.setStyle(isHenshin, corner)
+            }
+        }
         scope.launch {
             users.selectedUserInfo
                 .map { it.id }

@@ -48,6 +48,8 @@ class HenshinScreen : Backdrop {
     /** The width of the window in pixels of the picture. */
     internal var scale = 1f
     private val shown = Animatable(0f)
+    internal val alpha
+        get() = shown.value
 
     override val isCoordinatesDependent = true
 

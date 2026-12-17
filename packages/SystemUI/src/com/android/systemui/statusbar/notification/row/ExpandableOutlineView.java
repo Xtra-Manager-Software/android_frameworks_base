@@ -28,6 +28,7 @@ import android.util.IndentingPrintWriter;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.RoundableState;
 import com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer;
@@ -55,6 +56,17 @@ public abstract class ExpandableOutlineView extends ExpandableView {
     protected boolean mDismissUsingRowTranslationX = true;
 
     private float[] mTmpCornerRadii = new float[8];
+
+    private final HenshinCards.Listener mStyleListener = new HenshinCards.Listener() {
+        @Override
+        public void onGlassChange() {}
+
+        @Override
+        public void onStyleChange() {
+            updateMaxRadius();
+            applyRoundnessAndInvalidate();
+        }
+    };
 
     private final ViewOutlineProvider mProvider = new ViewOutlineProvider() {
         @Override
@@ -238,7 +250,8 @@ public abstract class ExpandableOutlineView extends ExpandableView {
         if (mAlwaysRoundBothCorners) {
             return res.getDimension(R.dimen.notification_shadow_radius);
         } else {
-            return res.getDimensionPixelSize(R.dimen.notification_corner_radius);
+            return HenshinCards.radius(getContext(),
+                    res.getDimensionPixelSize(R.dimen.notification_corner_radius));
         }
     }
 
@@ -249,6 +262,19 @@ public abstract class ExpandableOutlineView extends ExpandableView {
         } else {
             mRoundableState.setMaxRadius(maxRadius);
         }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateMaxRadius();
+        HenshinCards.add(mStyleListener);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        HenshinCards.remove(mStyleListener);
     }
 
     @Override

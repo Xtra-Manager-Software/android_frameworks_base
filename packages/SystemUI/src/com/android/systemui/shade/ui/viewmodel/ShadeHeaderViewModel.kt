@@ -57,6 +57,7 @@ import com.android.systemui.statusbar.ui.SystemBarUtilsState
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import java.util.Date
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
@@ -145,6 +146,11 @@ constructor(
             !disableEducationTooltips &&
                 dualShadeEducationInteractor.education ==
                     DualShadeEducationModel.ForQuickSettingsShade
+
+    val time: Date by
+        clockInteractor.currentTime.hydratedStateOf(
+            initialValue = clockInteractor.currentTime.value
+        )
 
     val longerDateText: String by
         combine(clockInteractor.longerDateFormat, clockInteractor.currentTime) { format, time ->

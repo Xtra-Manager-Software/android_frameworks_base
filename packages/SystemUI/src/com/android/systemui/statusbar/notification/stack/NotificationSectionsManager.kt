@@ -21,6 +21,7 @@ import android.util.Log
 import android.view.View
 import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.media.controls.ui.controller.KeyguardMediaController
 import com.android.systemui.notifications.intelligence.rules.shared.NmContextualDisplayLaunch
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -111,6 +112,13 @@ internal constructor(
         this.parent = parent
         reinflateViews()
         configurationController.addCallback(configurationListener)
+        HenshinCards.add(
+            object : HenshinCards.Listener {
+                override fun onStyleChange() {
+                    parent.requestLayout()
+                }
+            }
+        )
     }
 
     fun createSectionsForBuckets() {
@@ -306,6 +314,11 @@ internal constructor(
             }
         }
 
+        val corner = if (HenshinCards.isOn) 1f else 0f
+        for (child in children) {
+            if (child is ExpandableNotificationRow) child.requestRoundness(corner, corner, HENSHIN)
+        }
+
         if (DEBUG) {
             logSections(sections)
         }
@@ -393,6 +406,7 @@ internal constructor(
         val SECTION = SourceType.from("Section")
         val GROUPING_DISABLED_SECTION = SourceType.from("Grouping Disabled Section")
         val BUNDLE = SourceType.from("Bundle")
+        val HENSHIN = SourceType.from("Henshin card")
         val PREVIOUS: SourceType = from("Previous view bottom rounded")
         val FOLLOWING: SourceType = from("Following view top rounded")
     }

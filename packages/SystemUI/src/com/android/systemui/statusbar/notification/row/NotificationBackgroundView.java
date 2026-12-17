@@ -23,6 +23,7 @@ import static com.android.systemui.util.ColorUtilKt.hexColorString;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
@@ -42,6 +43,8 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+import com.android.systemui.henshin.glass.HenshinCard;
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.util.Assert;
@@ -87,6 +90,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     // True only if the dismiss button is visible.
     private boolean mDrawDismissButtonCutout = false;
     private boolean mOnKeyguard = true;
+    private final HenshinCard mHenshinCard = new HenshinCard(this);
 
     public NotificationBackgroundView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -128,7 +132,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             }
 
             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
-                if (mBackgroundBlurDrawable != null) {
+                if (mBackgroundBlurDrawable != null && HenshinCards.getGlass() == null) {
                     draw(canvas, mBackgroundBlurDrawable);
                 } else {
                     draw(canvas, mBackground);
@@ -146,12 +150,12 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (mDrawDismissButtonCutout) {
                 canvas.clipPath(calculateDismissButtonCutoutPath(backgroundBounds));
             }
-            if (mBackgroundBlurDrawable != null) {
+            if (mBackgroundBlurDrawable != null && HenshinCards.getGlass() == null) {
                 mBackgroundBlurDrawable.setBounds(backgroundBounds);
                 mBackgroundBlurDrawable.draw(canvas);
             } else if (mBackground != null) {
                 mBackground.setBounds(backgroundBounds);
-                mBackground.draw(canvas);
+                drawCard(canvas, mBackground);
             }
 
             canvas.restore();
@@ -245,8 +249,33 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 right = (int) (left + actualWidth);
             }
             drawable.setBounds(left, top, right, bottom);
-            drawable.draw(canvas);
+            drawCard(canvas, drawable);
         }
+    }
+
+    /** Glass instead of the color, if the panel has some and if the app did not choose a color. */
+    private void drawCard(Canvas canvas, Drawable drawable) {
+        if (drawable == mBackground && drawable instanceof LayerDrawable layers
+                && Color.alpha(mTintColor) < 255 && !mExpandAnimationRunning
+                && mHenshinCard.draw(canvas, drawable.getBounds(), mCornerRadii)) {
+            for (int i = 1; i < layers.getNumberOfLayers(); i++) {
+                layers.getDrawable(i).draw(canvas);
+            }
+            return;
+        }
+        drawable.draw(canvas);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        mHenshinCard.attach();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        mHenshinCard.detach();
     }
 
     @Override

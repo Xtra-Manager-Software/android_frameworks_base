@@ -28,6 +28,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.policy.SystemBarUtils;
 import com.android.keyguard.BouncerPanelExpansionCalculator;
 import com.android.systemui.animation.ShadeInterpolation;
+import com.android.systemui.henshin.glass.HenshinCards;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.transition.LargeScreenShadeInterpolator;
@@ -814,6 +815,11 @@ public class StackScrollAlgorithm {
             float fractionToShade,
             boolean onKeyguard) {
 
+        if (HenshinCards.isOn() && child instanceof ExpandableNotificationRow
+                && previousChild instanceof ExpandableNotificationRow) {
+            // Every notification is a card, so that all have the same space between them.
+            return HenshinCards.gap(child.getContext());
+        }
         if (childNeedsBundleGap(child, previousChild))  {
             if (childNeedsBundleExpandedGap(child, previousChild)) {
                 return mBundleExpandedGapHeight;

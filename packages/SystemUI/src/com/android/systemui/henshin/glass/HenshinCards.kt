@@ -1,0 +1,224 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Gustyx-Power
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package com.android.systemui.henshin.glass
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import android.view.View
+import android.view.ViewTreeObserver
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import com.android.systemui.henshin.volume.HenshinGlass
+import com.kyant.backdrop.effects.LensEffect
+
+/**
+ * What the cards of the notifications need to look like the blocks of the control center. They are
+ * views of their own, which are made in many places, so they ask here and not in a constructor.
+ */
+object HenshinCards {
+    /** What the cards bend, for as long as the panel with the notifications is open. */
+    class Glass(
+        val picture: Bitmap?,
+        /** The width of the window in pixels of the picture. */
+        val scale: Float,
+        val alpha: Float,
+        val surface: Int,
+        val isNight: Boolean,
+    )
+
+    interface Listener {
+        fun onGlassChange() {}
+
+        fun onStyleChange() {}
+    }
+
+    private val listeners = mutableSetOf<Listener>()
+
+    @JvmStatic
+    var glass: Glass? = null
+        private set
+
+    /** Whether each notification is a card of its own. */
+    @JvmStatic
+    var isOn = false
+        private set
+
+    private var corner = HenshinGlass.corner(HenshinGlass.DEFAULT_CORNER)
+
+    @JvmStatic
+    fun add(listener: Listener) {
+        listeners += listener
+    }
+
+    @JvmStatic
+    fun remove(listener: Listener) {
+        listeners -= listener
+    }
+
+    fun show(glass: Glass?) {
+        this.glass = glass
+        listeners.toList().forEach { it.onGlassChange() }
+    }
+
+    fun setStyle(isOn: Boolean, roundness: Int) {
+        val corner = HenshinGlass.corner(roundness)
+        if (isOn == this.isOn && corner == this.corner) return
+        this.isOn = isOn
+        this.corner = corner
+        listeners.toList().forEach { it.onStyleChange() }
+    }
+
+    /** The largest corner of a card in pixels. */
+    @JvmStatic
+    fun radius(context: Context, original: Float): Float =
+        if (isOn) corner.value * context.resources.displayMetrics.density else original
+
+    /** The space between two cards, beside the line which Android has there. */
+    @JvmStatic fun gap(context: Context): Float = 8 * context.resources.displayMetrics.density
+}
+
+/** Gives the cards the glass of the panel while it is shown. */
+@Composable
+fun HenshinCardsGlass(glass: HenshinGlass) {
+    val screen = glass.screen ?: return
+    LaunchedEffect(screen, glass) {
+        val surface = glass.block.toArgb()
+        try {
+            snapshotFlow { screen.picture to screen.alpha }
+                .collect { (picture, alpha) ->
+                    HenshinCards.show(
+                        HenshinCards.Glass(
+                            picture?.asAndroidBitmap(),
+                            screen.scale,
+                            alpha,
+                            surface,
+                            glass.isNight,
+                        )
+                    )
+                }
+        } finally {
+            HenshinCards.show(null)
+        }
+    }
+}
+
+/** The glass of one card, which [view] draws as its ground. */
+class HenshinCard(private val view: View) :
+    HenshinCards.Listener, ViewTreeObserver.OnPreDrawListener {
+    private val density = view.resources.displayMetrics.density
+    private val node = RenderNode("HenshinCard").apply { clipToBounds = true }
+    private val lens by lazy { LensEffect() }
+    private val path = Path()
+    private val edge =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            // Half of the line is outside of the card, which is clipped.
+            strokeWidth = 2 * density
+        }
+    private val bounds = Rect()
+    private var radius = -1f
+    private var isNight = false
+    private val place = IntArray(2)
+    private val drawnAt = IntArray(2)
+
+    fun attach() {
+        HenshinCards.add(this)
+        view.viewTreeObserver.addOnPreDrawListener(this)
+    }
+
+    fun detach() {
+        HenshinCards.remove(this)
+        view.viewTreeObserver.removeOnPreDrawListener(this)
+        node.discardDisplayList()
+    }
+
+    override fun onGlassChange() = view.invalidate()
+
+    /** The card moves over the screen without being drawn anew, but not what is seen through it. */
+    override fun onPreDraw(): Boolean {
+        if (!node.hasDisplayList() || HenshinCards.glass?.picture == null) return true
+        view.getLocationInWindow(place)
+        if (!place.contentEquals(drawnAt)) record()
+        return true
+    }
+
+    /** False where the card has no glass, and has to be drawn as before. */
+    fun draw(canvas: Canvas, bounds: Rect, radii: FloatArray): Boolean {
+        val glass = HenshinCards.glass
+        if (glass == null || !canvas.isHardwareAccelerated || bounds.isEmpty) {
+            if (node.hasDisplayList()) node.discardDisplayList()
+            return false
+        }
+        // The lens knows one radius. The path has those of both ends.
+        val radius = maxOf(radii.first(), radii.last())
+        if (bounds != this.bounds || radius != this.radius || glass.isNight != isNight) {
+            this.bounds.set(bounds)
+            this.radius = radius
+            isNight = glass.isNight
+            val width = bounds.width().toFloat()
+            val height = bounds.height().toFloat()
+            node.setPosition(bounds)
+            node.setRenderEffect(lens.of(width, height, radius, 16 * density, 32 * density))
+            edge.shader =
+                LinearGradient(
+                    bounds.left.toFloat(),
+                    bounds.top.toFloat(),
+                    bounds.left + minOf(width, height * 2),
+                    bounds.bottom.toFloat(),
+                    if (isNight) NIGHT_EDGE else DAY_EDGE,
+                    null,
+                    Shader.TileMode.CLAMP,
+                )
+        }
+        path.rewind()
+        path.addRoundRect(
+            bounds.left.toFloat(),
+            bounds.top.toFloat(),
+            bounds.right.toFloat(),
+            bounds.bottom.toFloat(),
+            radii,
+            Path.Direction.CW,
+        )
+        canvas.save()
+        canvas.clipPath(path)
+        if (glass.picture != null) {
+            view.getLocationInWindow(place)
+            record()
+            node.alpha = glass.alpha
+            canvas.drawRenderNode(node)
+        }
+        canvas.drawColor(glass.surface)
+        canvas.drawPath(path, edge)
+        canvas.restore()
+        return true
+    }
+
+    private fun record() {
+        val glass = HenshinCards.glass ?: return
+        val picture = glass.picture ?: return
+        place.copyInto(drawnAt)
+        val canvas = node.beginRecording()
+        canvas.translate(-(place[0] + bounds.left).toFloat(), -(place[1] + bounds.top).toFloat())
+        canvas.scale(glass.scale, glass.scale)
+        canvas.drawBitmap(picture, 0f, 0f, null)
+        node.endRecording()
+    }
+
+    private companion object {
+        val NIGHT_EDGE = intArrayOf(0x5CFFFFFF, 0x14FFFFFF, 0x38FFFFFF)
+        val DAY_EDGE = intArrayOf(0xE6FFFFFF.toInt(), 0x4DFFFFFF, 0xB3FFFFFF.toInt())
+    }
+}
