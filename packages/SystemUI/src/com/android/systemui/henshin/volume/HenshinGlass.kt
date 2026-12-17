@@ -8,6 +8,7 @@ package com.android.systemui.henshin.volume
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -54,10 +55,24 @@ class HenshinGlass(
     val isNight: Boolean,
     /** What the blocks of a panel bend, if they are of glass. */
     val screen: HenshinScreen? = null,
+    /** The corners of the blocks. */
+    val corner: Dp = corner(DEFAULT_CORNER),
 ) {
+    val shape = RoundedCornerShape(corner)
+
+    /** What lies in a block is as round or square as the block. */
+    fun shapeOf(size: Dp, part: Float = .81f) = RoundedCornerShape(cornerOf(size, part))
+
+    fun cornerOf(size: Dp, part: Float = .81f): Dp = minOf(size / 2, corner * part)
+
     companion object {
         const val DEFAULT_INTENSITY = 50
+        const val DEFAULT_CORNER = 50
         val BLUR = 28.dp
+
+        fun corner(roundness: Int): Dp =
+            if (roundness < DEFAULT_CORNER) lerp(8.dp, 26.dp, roundness / 50f)
+            else lerp(26.dp, 40.dp, (roundness - DEFAULT_CORNER) / 50f)
 
         /** How much the glass of a panel blurs: from nearly clear to frosted. */
         fun frost(intensity: Int): Dp =
@@ -74,6 +89,7 @@ class HenshinGlass(
             isBlurred: Boolean,
             intensity: Int,
             screen: HenshinScreen? = null,
+            corner: Dp = corner(DEFAULT_CORNER),
         ): HenshinGlass {
             // Without a blur the things behind would make it hard to read.
             fun alpha(original: Float, clear: Float, opaque: Float): Float {
@@ -99,6 +115,7 @@ class HenshinGlass(
                     shadow = Color.Black.copy(alpha = .38f),
                     isNight = true,
                     screen = screen,
+                    corner = corner,
                 )
             else
                 HenshinGlass(
@@ -118,6 +135,7 @@ class HenshinGlass(
                     shadow = Color(0xFF0B1220).copy(alpha = .20f),
                     isNight = false,
                     screen = screen,
+                    corner = corner,
                 )
         }
     }

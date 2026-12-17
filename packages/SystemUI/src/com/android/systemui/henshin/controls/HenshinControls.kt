@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -120,12 +121,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-internal val ROW = 74.dp
 internal val GAP = 12.dp
+/** From one unit of the grid to the next. A tile is 74 dp high. */
+internal val UNIT = (74.dp + GAP) / ControlsLayout.CELL
 /** More space between the two halves of a wide grid. */
 private val MIDDLE = 24.dp
-internal val BLOCK_CORNER = 26.dp
-private val BLOCK_SHAPE = RoundedCornerShape(BLOCK_CORNER)
 private val NIGHT_EDGE = Highlight(width = 1.dp, alpha = .8f)
 private val DAY_EDGE = Highlight(width = 1.dp)
 private val DAY_SHADOW = Shadow(radius = 14.dp, color = Color(0xFF0B1220).copy(alpha = .10f))
@@ -136,6 +136,7 @@ private val SUN_DEEP = Color(0xFFE98A1F)
 @Composable
 fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean): HenshinGlass {
     val intensity by repository.glassIntensity.collectAsStateWithLifecycle()
+    val roundness by repository.corner.collectAsStateWithLifecycle()
     val isHenshin by repository.isHenshin.collectAsStateWithLifecycle()
     val isNight = isSystemInDarkTheme()
     val screen =
@@ -144,8 +145,8 @@ fun rememberPanelGlass(repository: HenshinControlsRepository, isBlurred: Boolean
             isWanted = isHenshin && isBlurred,
             HenshinGlass.frost(intensity),
         )
-    return remember(intensity, isNight, isBlurred, screen) {
-        HenshinGlass.of(isNight, isBlurred, intensity, screen)
+    return remember(intensity, isNight, isBlurred, screen, roundness) {
+        HenshinGlass.of(isNight, isBlurred, intensity, screen, HenshinGlass.corner(roundness))
     }
 }
 
@@ -178,7 +179,7 @@ internal fun Modifier.block(glass: HenshinGlass, color: () -> Color = { glass.bl
 private fun Modifier.glassBlock(glass: HenshinGlass, screen: HenshinScreen, color: () -> Color) =
     drawBackdrop(
         backdrop = screen,
-        shape = { BLOCK_SHAPE },
+        shape = { glass.shape },
         effects = { lens(16.dp.toPx(), 32.dp.toPx()) },
         highlight = { if (glass.isNight) NIGHT_EDGE else DAY_EDGE },
         shadow = { if (glass.isNight) null else DAY_SHADOW },
@@ -187,7 +188,7 @@ private fun Modifier.glassBlock(glass: HenshinGlass, screen: HenshinScreen, colo
 
 private fun Modifier.plainBlock(glass: HenshinGlass, color: () -> Color) =
     drawBehind {
-            val radius = CornerRadius(BLOCK_CORNER.toPx())
+            val radius = CornerRadius(glass.corner.toPx())
             val line = 1.dp.toPx()
             drawRoundRect(color(), cornerRadius = radius)
             drawRoundRect(
@@ -198,7 +199,7 @@ private fun Modifier.plainBlock(glass: HenshinGlass, color: () -> Color) =
                 style = Stroke(line),
             )
         }
-        .clip(RoundedCornerShape(BLOCK_CORNER))
+        .clip(glass.shape)
 
 /** A block under the finger, at a place between the cells. */
 internal data class HeldBlock(val id: String, val x: Float, val y: Float)
@@ -216,7 +217,7 @@ internal fun ControlGrid(
         contentAlignment = AbsoluteAlignment.TopLeft,
         modifier =
             modifier.fillMaxWidth().layout { measurable, constraints ->
-                val height = (rows * (ROW + GAP).toPx() - GAP.toPx()).roundToInt().coerceAtLeast(0)
+                val height = (rows * UNIT.toPx() - GAP.toPx()).roundToInt().coerceAtLeast(0)
                 val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
                 layout(placeable.width, height) { placeable.place(0, 0) }
             },
@@ -240,7 +241,7 @@ internal fun ControlGrid(
                             val middle = if (layout.columns > half) MIDDLE.toPx() else 0f
                             val column = (constraints.maxWidth + gap - middle) / layout.columns
                             val aside = middle * (x - half + 1).coerceIn(0f, 1f)
-                            val row = ROW.toPx() + gap
+                            val row = UNIT.toPx()
                             val placeable =
                                 measurable.measure(
                                     Constraints.fixed(
@@ -546,7 +547,7 @@ private fun TileButton(
 @Composable
 private fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlass) {
     val (state, icon) = rememberTileState(tile)
-    val isWide = size.width > 1
+    val isWide = size.width > ControlsLayout.CELL
     // A wide tile with two functions shows its state on the icon only.
     val isFilled = state.isOn && !(isWide && state.handlesToggleClick)
     val ground by animateColorAsState(if (isFilled) glass.accent else glass.block, label = "ground")
@@ -555,7 +556,7 @@ private fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlas
         state,
         isSmall = !isWide,
         color = { ground },
-        corner = BLOCK_CORNER,
+        corner = glass.corner,
         Modifier.fillMaxSize().block(glass) { ground },
     ) {
         if (isWide) {
@@ -603,7 +604,7 @@ private fun TileDot(
         contentAlignment = Alignment.Center,
         modifier =
             Modifier.size(size)
-                .clip(CircleShape)
+                .clip(glass.shapeOf(size))
                 .drawBehind { drawRect(ground) }
                 .then(
                     if (isButton)
@@ -656,16 +657,38 @@ internal fun Line(
     )
 }
 
-/** The connections: two with their name, the others as circles. */
+/** The connections. As many as there is room for have their name, the others are circles. */
 @Composable
 private fun LinksBlock(links: List<TileViewModel>, size: ControlSize, glass: HenshinGlass) {
-    if (size.height == 1) {
+    val cells = size.width / ControlsLayout.CELL
+    if (size.height <= ControlsLayout.CELL) {
+        val dots = links.take(if (cells >= 3) 5 else size.width / 2)
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxSize().block(glass).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxSize().block(glass).padding(horizontal = 6.dp),
         ) {
-            for (tile in links) key(tile.spec) { LinkDot(tile, glass, 50.dp) }
+            for (tile in dots) key(tile.spec) {
+                LinkDot(tile, glass, if (cells > 3) 50.dp else 42.dp)
+            }
+        }
+        return
+    }
+    val lines = size.height / ControlsLayout.CELL + 1
+    if (cells > 3) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().block(glass).padding(10.dp),
+        ) {
+            for (part in links.chunked(lines)) {
+                Column(
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) {
+                    for (tile in part) key(tile.spec) { LinkLine(tile, glass) }
+                    repeat(lines - part.size) { Spacer(Modifier.height(42.dp)) }
+                }
+            }
         }
         return
     }
@@ -673,30 +696,28 @@ private fun LinksBlock(links: List<TileViewModel>, size: ControlSize, glass: Hen
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxSize().block(glass).padding(10.dp),
     ) {
-        for (tile in links.take(2)) {
-            key(tile.spec) {
-                val (state, icon) = rememberTileState(tile)
-                TileButton(
-                    tile,
-                    state,
-                    isSmall = false,
-                    color = { Color.Transparent },
-                    corner = 21.dp,
-                    Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        TileDot(tile, state, icon, glass, 42.dp, isOnAccent = false)
-                        Spacer(Modifier.width(9.dp))
-                        TileText(state, ink(state, false, glass), Modifier.weight(1f))
-                    }
-                }
-            }
-        }
+        for (tile in links.take(lines - 1)) key(tile.spec) { LinkLine(tile, glass) }
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            for (tile in links.drop(2)) key(tile.spec) { LinkDot(tile, glass, 42.dp) }
+            for (tile in links.drop(lines - 1)) key(tile.spec) { LinkDot(tile, glass, 42.dp) }
+        }
+    }
+}
+
+@Composable
+private fun LinkLine(tile: TileViewModel, glass: HenshinGlass) {
+    val (state, icon) = rememberTileState(tile)
+    TileButton(
+        tile,
+        state,
+        isSmall = false,
+        color = { Color.Transparent },
+        corner = glass.cornerOf(42.dp),
+        Modifier.fillMaxWidth().height(42.dp).clip(glass.shapeOf(42.dp)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize()) {
+            TileDot(tile, state, icon, glass, 42.dp, isOnAccent = false)
+            Spacer(Modifier.width(9.dp))
+            TileText(state, ink(state, false, glass), Modifier.weight(1f))
         }
     }
 }
@@ -710,8 +731,8 @@ private fun LinkDot(tile: TileViewModel, glass: HenshinGlass, size: Dp) {
         state,
         isSmall = true,
         color = { ground },
-        corner = size / 2,
-        Modifier.size(size).clip(CircleShape).drawBehind { drawRect(ground) },
+        corner = glass.cornerOf(size),
+        Modifier.size(size).clip(glass.shapeOf(size)).drawBehind { drawRect(ground) },
     ) {
         SmallTileContent(
             iconProvider = { load(icon) },
@@ -731,6 +752,7 @@ private fun MediaBlock(
     glass: HenshinGlass,
 ) {
     val context = LocalContext.current
+    val isLow = size.height <= ControlsLayout.CELL
     val media =
         rememberViewModel("HenshinControls#media") {
             viewModel.mediaFactory.create(context, MediaCarouselVisibility.WhenNotEmpty)
@@ -743,18 +765,14 @@ private fun MediaBlock(
         ) {
             Cover(null, glass, 46.dp)
             Spacer(Modifier.width(12.dp))
-            Line(stringResource(R.string.henshin_media_idle), glass.soft, 14.sp)
+            Line(stringResource(R.string.henshin_media_idle), glass.soft, 14.sp, lines = 2)
         }
         return
     }
     val open = remember { Expandable(mutableSetOf()) }
     Expandable(
         expandable = open,
-        controller =
-            rememberExpandableController(
-                color = { glass.block },
-                shape = RoundedCornerShape(BLOCK_CORNER),
-            ),
+        controller = rememberExpandableController(color = { glass.block }, shape = glass.shape),
         modifier = Modifier.fillMaxSize().block(glass),
         useModifierBasedImplementation = true,
         defaultMinSize = false,
@@ -764,7 +782,7 @@ private fun MediaBlock(
                 .clickable { card.onClick(source) }
                 .semantics { contentDescription = card.contentDescription }
         ) {
-            if (size.height == 1) {
+            if (isLow) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 8.dp),
@@ -772,21 +790,24 @@ private fun MediaBlock(
                     Cover(card.background, glass, 46.dp)
                     Spacer(Modifier.width(12.dp))
                     MediaText(card, glass, Modifier.weight(1f))
-                    MediaButtons(card, glass, 40.dp, Arrangement.End)
+                    // In a narrow one the name needs the room.
+                    MediaButtons(card, glass, 40.dp, Arrangement.End, isFull = size.width >= 10)
                 }
             } else {
+                val isBroad = size.width > 2 * ControlsLayout.CELL
                 Column(
                     verticalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxSize().padding(14.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Cover(card.background, glass, 50.dp)
-                        if (size.width > 2) {
+                        val isTall = size.height > 2 * ControlsLayout.CELL
+                        Cover(card.background, glass, if (isTall) 96.dp else 50.dp)
+                        if (isBroad) {
                             Spacer(Modifier.width(12.dp))
                             MediaText(card, glass, Modifier.weight(1f))
                         }
                     }
-                    if (size.width <= 2) MediaText(card, glass, Modifier.fillMaxWidth())
+                    if (!isBroad) MediaText(card, glass, Modifier.fillMaxWidth())
                     MediaButtons(
                         card,
                         glass,
@@ -804,7 +825,10 @@ private fun MediaBlock(
 private fun Cover(art: Icon?, glass: HenshinGlass, size: Dp) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size).clip(RoundedCornerShape(size * .28f)).background(glass.well),
+        modifier =
+            Modifier.size(size)
+                .clip(RoundedCornerShape(minOf(size * .28f, glass.corner * .5f)))
+                .background(glass.well),
     ) {
         if (art is Icon.Loaded)
             Image(
@@ -838,13 +862,14 @@ private fun MediaButtons(
     size: Dp,
     arrangement: Arrangement.Horizontal,
     modifier: Modifier = Modifier,
+    isFull: Boolean = true,
 ) {
     Row(
         horizontalArrangement = arrangement,
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier,
     ) {
-        MediaButton(card.navigation.left, glass, size)
+        if (isFull) MediaButton(card.navigation.left, glass, size)
         val play = card.playPauseAction
         if (play != null) {
             Box(
@@ -872,7 +897,7 @@ private fun MediaButtons(
                     )
             }
         }
-        MediaButton(card.navigation.right, glass, size)
+        if (isFull) MediaButton(card.navigation.right, glass, size)
     }
 }
 

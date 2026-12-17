@@ -58,6 +58,13 @@ constructor(
             .map { it.coerceIn(0, 100) }
             .stateIn(scope, SharingStarted.Eagerly, HenshinGlass.DEFAULT_INTENSITY)
 
+    /** From square to round. */
+    val corner: StateFlow<Int> =
+        settings
+            .intSetting(CORNER, HenshinGlass.DEFAULT_CORNER)
+            .map { it.coerceIn(0, 100) }
+            .stateIn(scope, SharingStarted.Eagerly, HenshinGlass.DEFAULT_CORNER)
+
     private val current = MutableStateFlow<ControlsLayout?>(null)
 
     /** Null until the user changes something. */
@@ -121,8 +128,9 @@ constructor(
     private companion object {
         const val STYLE = "henshin_controls_style"
         const val HENSHIN = 0
+        const val CORNER = "henshin_controls_corner"
         const val GLASS_INTENSITY = "henshin_glass_intensity"
         const val FILE = "henshin_controls"
-        const val LAYOUT = "layout"
+        const val LAYOUT = "grid"
     }
 }

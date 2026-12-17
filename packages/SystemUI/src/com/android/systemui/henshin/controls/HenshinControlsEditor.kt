@@ -178,7 +178,7 @@ private fun EditGrid(
     var preview by remember { mutableStateOf<ControlsLayout?>(null) }
     var held by remember { mutableStateOf<HeldBlock?>(null) }
     var column by remember { mutableStateOf(1f) }
-    val row = with(density) { (ROW + GAP).toPx() }
+    val row = with(density) { UNIT.toPx() }
     val shown = preview ?: layout
 
     TileListener(shown.blocks.mapNotNull { viewModel.tile(it.id) } + viewModel.links) { true }
@@ -203,11 +203,16 @@ private fun EditGrid(
             }
             .drawBehind {
                 // A dot in every empty cell.
-                for (y in 0 until shown.rows) for (x in 0 until ControlsLayout.COLUMNS) {
-                    if (shown.blocks.any { it.overlaps(ControlBlock("", x, y, ControlSize(1, 1))) })
-                        continue
+                val cell = ControlsLayout.CELL
+                for (y in 0 until shown.rows step cell) for (x in
+                    0 until ControlsLayout.COLUMNS step cell) {
+                    val empties = ControlBlock("", x, y, ControlSize(cell, cell))
+                    if (shown.blocks.any { it.overlaps(empties) }) continue
                     val middle =
-                        Offset(x * column + (column - GAP.toPx()) / 2, y * row + ROW.toPx() / 2)
+                        Offset(
+                            x * column + (cell * column - GAP.toPx()) / 2,
+                            y * row + (cell * row - GAP.toPx()) / 2,
+                        )
                     drawCircle(empty, 3.dp.toPx(), middle)
                 }
             },
@@ -251,13 +256,13 @@ private fun EditGrid(
                             )
                             add(
                                 CustomAccessibilityAction(up) {
-                                    viewModel.change(now.moved(block.id, block.x, block.y - 1))
+                                    viewModel.change(now.moved(block.id, block.x, now.above(block)))
                                     true
                                 }
                             )
                             add(
                                 CustomAccessibilityAction(down) {
-                                    viewModel.change(now.moved(block.id, block.x, block.y + 1))
+                                    viewModel.change(now.moved(block.id, block.x, now.below(block)))
                                     true
                                 }
                             )
@@ -288,7 +293,8 @@ private fun EditGrid(
                             val x = start.x + way.x / column
                             val y = start.y + way.y / row
                             held = HeldBlock(start.id, x, y)
-                            show(now.moved(start.id, (x + .5f).floor(), (y + .5f).floor()))
+                            val (left, top) = now.snapped(start.id, x, y)
+                            show(now.moved(start.id, left, top))
                         }
                     }
             )
@@ -322,8 +328,6 @@ private fun EditGrid(
         }
     }
 }
-
-private fun Float.floor() = kotlin.math.floor(this).toInt()
 
 @Composable
 private fun nameOf(viewModel: HenshinControlsViewModel, id: String): String =
@@ -434,7 +438,8 @@ private fun Choices(viewModel: HenshinControlsViewModel, glass: HenshinGlass) {
     SearchField(search, glass, viewModel::setTyping) { search = it }
     Spacer(Modifier.height(14.dp))
     if (found.isEmpty()) Line(stringResource(R.string.henshin_edit_none), glass.soft, 14.sp)
-    for (line in found.chunked(ControlsLayout.COLUMNS)) {
+    val perLine = ControlsLayout.COLUMNS / ControlsLayout.CELL
+    for (line in found.chunked(perLine)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(GAP),
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -462,7 +467,7 @@ private fun Choices(viewModel: HenshinControlsViewModel, glass: HenshinGlass) {
                     Line(choice.name, glass.ink, 11.sp)
                 }
             }
-            repeat(ControlsLayout.COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
+            repeat(perLine - line.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -488,7 +493,7 @@ private fun SearchField(
         modifier =
             Modifier.fillMaxWidth()
                 .height(46.dp)
-                .clip(CircleShape)
+                .clip(glass.shape)
                 .background(glass.block)
                 .padding(horizontal = 14.dp),
     ) {
@@ -534,7 +539,7 @@ private fun TextButton(
         modifier =
             modifier
                 .height(if (icon == null) 38.dp else BUTTON)
-                .clip(CircleShape)
+                .clip(glass.shape)
                 .background(if (isFilled) glass.accent else glass.block)
                 .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp),
