@@ -14,7 +14,7 @@ import com.android.compose.animation.scene.FixedDistance
 import com.android.compose.animation.scene.ObservableTransitionState
 import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.systemui.scene.shared.model.Overlays
-import com.android.systemui.util.kotlin.flatMapLatestConflated
+import com.android.systemui.utils.coroutines.flow.flatMapLatestConflated
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
