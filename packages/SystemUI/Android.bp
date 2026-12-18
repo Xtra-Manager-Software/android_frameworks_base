@@ -954,6 +954,30 @@ android_robolectric_test {
     strict_mode: false,
 }
 
+android_robolectric_test {
+    name: "SystemUiHenshinRoboTests",
+    srcs: [
+        "multivalentTests/src/com/android/systemui/henshin/controls/ExpandedBlockContentTest.kt",
+        "multivalentTests/src/com/android/systemui/henshin/controls/ExpandedBlockStateTest.kt",
+    ],
+    defaults: ["systemui-non-platform-apis-defaults"],
+    static_libs: [
+        "SystemUI-core",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui-test-junit4",
+        "androidx.compose.ui_ui-test-manifest",
+        "androidx.test.ext.junit",
+        "androidx.test.runner",
+    ],
+    libs: [
+        "android.test.runner.impl",
+        "android.test.base.impl",
+        "android.test.mock.impl",
+    ],
+    instrumentation_for: "SystemUIRobo-stub",
+    strict_mode: false,
+}
+
 // in-place tests which use Robolectric in the tests directory
 // instead of multivalentTests
 android_robolectric_test {

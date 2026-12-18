@@ -69,6 +69,37 @@ object HenshinCards {
     private val style = MutableStateFlow(false)
     val isOnFlow = style.asStateFlow()
 
+    private val expandedOverlayOwners = mutableSetOf<Any>()
+    private val expandedOverlay = MutableStateFlow(false)
+    val expandedOverlayFlow = expandedOverlay.asStateFlow()
+
+    private val expandedProgressOwners = mutableMapOf<Any, MutableStateFlow<Float>>()
+    private val expandedProgress = MutableStateFlow(0f)
+
+    /** How far the expanded block is shown. The most of all panels; 0 if none is expanding. */
+    val expandedProgressFlow = expandedProgress.asStateFlow()
+
+    @Synchronized
+    fun setExpandedOverlayActive(owner: Any, active: Boolean) {
+        if (active) expandedOverlayOwners.add(owner) else expandedOverlayOwners.remove(owner)
+        expandedOverlay.value = expandedOverlayOwners.isNotEmpty()
+        if (active) expandedProgressOwners.getOrPut(owner) { MutableStateFlow(0f) }
+        else expandedProgressOwners.remove(owner)
+        updateProgress()
+    }
+
+    /** Writes the progress of one panel. It goes back to 0 when that panel is disposed. */
+    @Synchronized
+    fun setExpandedProgress(owner: Any, progress: Float) {
+        val flow = expandedProgressOwners[owner] ?: return
+        flow.value = progress.coerceIn(0f, 1f)
+        updateProgress()
+    }
+
+    private fun updateProgress() {
+        expandedProgress.value = expandedProgressOwners.values.maxOfOrNull { it.value } ?: 0f
+    }
+
     /** Whether the notifications are cards on their own in a panel of HenshinOS. */
     @JvmStatic
     val isOn: Boolean

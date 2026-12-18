@@ -45,17 +45,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.rememberExpandableController
 import com.android.systemui.animation.Expandable
 import com.android.systemui.henshin.controls.Cover
+import com.android.systemui.henshin.controls.ExpandedBlockController
 import com.android.systemui.henshin.controls.Line
 import com.android.systemui.henshin.controls.MediaButton
 import com.android.systemui.henshin.controls.MediaButtons
 import com.android.systemui.henshin.controls.MediaText
+import com.android.systemui.henshin.controls.QUICK_MEDIA
 import com.android.systemui.henshin.controls.block
+import com.android.systemui.henshin.controls.expandedSource
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.shared.model.MediaSessionState
@@ -65,13 +69,17 @@ import com.android.systemui.media.remedia.ui.viewmodel.MediaNavigationViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
 import com.android.systemui.res.R
 
-/** The players above the notifications, side by side if there are several. */
+/**
+ * The players above the notifications, side by side if there are several. With an [expansion] a
+ * tap opens the card of the media, from which the app is opened; without one it opens the app.
+ */
 @Composable
 fun HenshinPlayer(
     factory: MediaViewModel.Factory,
     glass: HenshinGlass,
     onDismissed: () -> Unit,
     modifier: Modifier = Modifier,
+    expansion: ExpandedBlockController? = null,
 ) {
     val context = LocalContext.current
     val viewModel =
@@ -84,19 +92,27 @@ fun HenshinPlayer(
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { viewModel.onCardSelected(it) }
     }
+    // The card grows out of the whole player: a page that leaves must not take the card along.
+    val onExpand = expansion?.let { { it.open(QUICK_MEDIA) } }
     HorizontalPager(
         pager,
-        modifier,
+        modifier.expandedSource(expansion, QUICK_MEDIA.takeIf { expansion != null }),
         pageSpacing = 12.dp,
         userScrollEnabled = cards.size > 1,
         key = { cards.getOrNull(it)?.key ?: it },
     ) { page ->
-        cards.getOrNull(page)?.let { Player(it, glass, onDismissed) }
+        cards.getOrNull(page)?.let { Player(it, glass, onDismissed, onExpand) }
     }
 }
 
 @Composable
-private fun Player(card: MediaCardViewModel, glass: HenshinGlass, onDismissed: () -> Unit) {
+private fun Player(
+    card: MediaCardViewModel,
+    glass: HenshinGlass,
+    onDismissed: () -> Unit,
+    onExpand: (() -> Unit)?,
+) {
+    val detailsLabel = onExpand?.let { stringResource(R.string.henshin_show_details) }
     val open = remember { Expandable(mutableSetOf()) }
     Expandable(
         expandable = open,
@@ -109,7 +125,9 @@ private fun Player(card: MediaCardViewModel, glass: HenshinGlass, onDismissed: (
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier =
                 Modifier.fillMaxWidth()
-                    .clickable { card.onClick(source) }
+                    .clickable(onClickLabel = detailsLabel) {
+                        onExpand?.invoke() ?: card.onClick(source)
+                    }
                     .semantics { contentDescription = card.contentDescription }
                     .padding(16.dp),
         ) {
@@ -153,14 +171,18 @@ private fun Player(card: MediaCardViewModel, glass: HenshinGlass, onDismissed: (
 }
 
 @Composable
-private fun SeekBar(position: MediaNavigationViewModel.Showing, glass: HenshinGlass) {
+internal fun SeekBar(
+    position: MediaNavigationViewModel.Showing,
+    glass: HenshinGlass,
+    targetHeight: Dp = 28.dp,
+) {
     val now by rememberUpdatedState(position)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Line(position.progressText, glass.soft, 12.sp)
         Box(
             Modifier.weight(1f)
                 .padding(horizontal = 10.dp)
-                .height(28.dp)
+                .height(targetHeight)
                 .semantics {
                     contentDescription = position.contentDescription
                     progressBarRangeInfo = ProgressBarRangeInfo(position.progress, 0f..1f)

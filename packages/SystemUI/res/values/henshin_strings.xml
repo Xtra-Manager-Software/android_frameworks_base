@@ -34,4 +34,14 @@
     <string name="henshin_edit_resize">Change size</string>
     <string name="henshin_edit_up">Move up</string>
     <string name="henshin_edit_down">Move down</string>
+    <!-- The expanded Wi-Fi and Bluetooth blocks [CHAR LIMIT=NONE] -->
+    <string name="henshin_settings">Settings</string>
+    <string name="henshin_unlock_devices">Unlock to see devices</string>
+    <string name="henshin_unlock_networks">Unlock to see networks</string>
+    <string name="henshin_bluetooth_unavailable">Bluetooth is not available</string>
+    <string name="henshin_wifi_none">No networks found</string>
+    <!-- What a long press on a block does, read by accessibility services. -->
+    <string name="henshin_show_details">Show details</string>
+    <!-- Opens the list of the devices that the audio can play on. -->
+    <string name="henshin_audio_output">Audio output</string>
 </resources>

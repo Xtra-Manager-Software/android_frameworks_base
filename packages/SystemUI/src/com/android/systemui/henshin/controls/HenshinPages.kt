@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -46,7 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -239,6 +242,7 @@ internal fun ControlPages(
     empty: Color = Color.Unspecified,
     note: String? = null,
     pull: () -> Float = { 1f },
+    expansion: ExpandedBlockController? = null,
     content: @Composable (ControlBlock, ControlPlace) -> Unit,
 ) {
     BoxWithConstraints(
@@ -322,6 +326,7 @@ internal fun ControlPages(
                             held?.takeIf { it.id == block.id },
                             isKept = kept == block.id,
                             part = { PanelPull.part(pull(), it / places.height.coerceAtLeast(1f)) },
+                            onPlaced = { expansion?.setSourceCoordinates("grid:${block.id}", it) },
                         ) {
                             content(block, place)
                         }
@@ -351,6 +356,7 @@ private fun PagedBlock(
     held: HeldBlock?,
     isKept: Boolean,
     part: (Float) -> Float,
+    onPlaced: (LayoutCoordinates?) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val way = if (held != null) snap() else GLIDE
@@ -392,10 +398,14 @@ private fun PagedBlock(
                         translationY = -(1f - open) * (32.dp.toPx() + y * .35f)
                     }
                 }
-            },
+            }
+                // The expanded card grows out of where the block is seen.
+                .onGloballyPositioned(onPlaced),
     ) {
         content()
     }
+    val currentOnPlaced by rememberUpdatedState(onPlaced)
+    DisposableEffect(Unit) { onDispose { currentOnPlaced(null) } }
 }
 
 /** One dot for each page. That of the page which is seen is longer. */

@@ -36,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,10 +56,18 @@ import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.DisplayCutout
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.henshin.controls.ControlsPanel
+import com.android.systemui.henshin.controls.ExpandedBlockContent
+import com.android.systemui.henshin.controls.ExpandedBlockController
+import com.android.systemui.henshin.controls.ExpandedBlockOverlayHost
+import com.android.systemui.henshin.controls.ExpandedBlockState
+import com.android.systemui.henshin.controls.expandedFade
 import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.HenshinQuickControls
 import com.android.systemui.henshin.controls.HenshinToolbar
+import com.android.systemui.henshin.controls.expandedPaneTitle
 import com.android.systemui.henshin.controls.henshinScrimColor
+import com.android.systemui.henshin.controls.isExpandedContentAllowed
+import com.android.systemui.henshin.controls.rememberExpandedBlockController
 import com.android.systemui.henshin.controls.rememberPanelGlass
 import com.android.systemui.henshin.glass.HENSHIN_MIDDLE
 import com.android.systemui.henshin.glass.HenshinCards
@@ -116,7 +125,14 @@ internal fun ContentScope.HenshinSingleShade(
     val isBlurred = viewModel.isTransparencyEnabled
     // This scene is composed all the time, also while something else is on the screen.
     val isOpen = isAlwaysComposedContentVisible()
+    val isIdle = layoutState.isIdle(contentKey)
     val glass = rememberPanelGlass(henshin.repository, isBlurred, isOpen)
+    val expansion = rememberExpandedBlockController()
+    // A card does not outlive the panel, its rotation or a move of the panel. When the screen
+    // turns off the panel closes, so a card never stays open on a device that became locked.
+    val orientation = LocalConfiguration.current.orientation
+    LaunchedEffect(orientation) { expansion.cancel() }
+    LaunchedEffect(isOpen, isIdle) { if (!isOpen || !isIdle) expansion.cancel() }
     if (isOpen) HenshinCardsGlass(glass)
     val pull = rememberPanelPull(Scenes.Shade)
 
@@ -146,6 +162,8 @@ internal fun ContentScope.HenshinSingleShade(
     val hasDock = !notifications.isReplying
 
     val playerAlpha = rememberPlayerAlpha()
+    // What stays beside the notifications goes away with them while a block is open over them.
+    val isExpanded = expansion.state != ExpandedBlockState.Closed
     val player =
         @Composable { modifier: Modifier ->
             if (isOpen && viewModel.isQsEnabled && viewModel.showMedia) {
@@ -153,7 +171,14 @@ internal fun ContentScope.HenshinSingleShade(
                     viewModel.mediaViewModelFactory,
                     glass,
                     viewModel::onMediaSwipeToDismiss,
-                    modifier.padding(horizontal = side).pullPlayer(pull, at = .5f, playerAlpha),
+                    modifier.padding(horizontal = side)
+                        .then(
+                            if (isExpanded) Modifier.semantics { hideFromAccessibility() }
+                            else Modifier
+                        )
+                        .pullPlayer(pull, at = .5f, playerAlpha)
+                        .expandedFade(expansion, floor = 0f),
+                    expansion = expansion,
                 )
             }
         }
@@ -162,9 +187,10 @@ internal fun ContentScope.HenshinSingleShade(
             HenshinEmpty(
                 notifications.emptyText,
                 glass,
-                modifier.element(HenshinShade.Elements.Empty).graphicsLayer {
-                    alpha = ((pull() - .4f) / .6f).coerceIn(0f, 1f)
-                },
+                modifier
+                    .element(HenshinShade.Elements.Empty)
+                    .graphicsLayer { alpha = ((pull() - .4f) / .6f).coerceIn(0f, 1f) }
+                    .expandedFade(expansion, floor = 0f),
             )
         }
     val dock =
@@ -174,7 +200,13 @@ internal fun ContentScope.HenshinSingleShade(
                     notifications,
                     glass,
                     onClear = { notifications.clear(notificationStackScrollView) },
-                    Modifier.element(HenshinShade.Elements.Dock).navigationBarsPadding(),
+                    Modifier.element(HenshinShade.Elements.Dock)
+                        .expandedFade(expansion, floor = 0f)
+                        .then(
+                            if (isExpanded) Modifier.semantics { hideFromAccessibility() }
+                            else Modifier
+                        )
+                        .navigationBarsPadding(),
                     pull = pull,
                 )
             }
@@ -201,6 +233,7 @@ internal fun ContentScope.HenshinSingleShade(
                 pull,
                 controls.takeIf { viewModel.isQsEnabled },
                 isListening = { isOpen },
+                expansion = expansion,
                 modifier =
                     Modifier.thenIf(onEmptySpaceClick != null) {
                         Modifier.clickable(interactionSource = null, indication = null) {
@@ -262,7 +295,8 @@ internal fun ContentScope.HenshinSingleShade(
                                 glass,
                                 isListening = { isOpen },
                                 Modifier.padding(horizontal = side),
-                                pull,
+                                expansion = expansion,
+                                pull = pull,
                             )
                         }
                     }
@@ -311,6 +345,16 @@ internal fun ContentScope.HenshinSingleShade(
                 .clickable(interactionSource = null, indication = null) { /* do nothing */ }
                 .semantics { hideFromAccessibility() }
         )
+        if (isOpen && viewModel.isQsEnabled) {
+            ExpandedBlockOverlayHost(
+                expansion,
+                glass,
+                isContentAllowed = ::isExpandedContentAllowed,
+                paneTitle = { expandedPaneTitle(it) },
+            ) {
+                ExpandedBlockContent(it, controls, glass, Modifier.fillMaxSize())
+            }
+        }
     }
 }
 
@@ -333,6 +377,7 @@ internal fun ContentScope.WideShade(
     pull: () -> Float,
     controls: HenshinControlsViewModel?,
     isListening: () -> Boolean,
+    expansion: ExpandedBlockController,
     modifier: Modifier = Modifier,
     hasEdit: Boolean = false,
     column: @Composable BoxScope.() -> Unit,
@@ -363,7 +408,8 @@ internal fun ContentScope.WideShade(
                             horizontal =
                                 dimensionResource(R.dimen.notification_side_paddings_single)
                         ),
-                    pull,
+                    expansion = expansion,
+                    pull = pull,
                     isLow = true,
                 )
             }

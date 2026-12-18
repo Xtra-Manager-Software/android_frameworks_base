@@ -29,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -51,6 +52,15 @@ private val LOW_TILE = 56.dp
 /** How many tiles are in the line. */
 private const val TILES = 5
 
+/** The ids of the expanded cards that the quick controls open. */
+private const val QUICK_WIFI = "quick:wifi"
+private const val QUICK_BLUETOOTH = "quick:bluetooth"
+private const val QUICK_BRIGHTNESS = "quick:${ControlsLayout.BRIGHTNESS}"
+private const val QUICK_VOLUME = "quick:${ControlsLayout.VOLUME}"
+
+/** The player beside the notifications of the combined panel, which opens the card of the media. */
+internal const val QUICK_MEDIA = "quick:${ControlsLayout.MEDIA}"
+
 /**
  * The most needed controls above the notifications of the one panel: two connections, the first
  * tiles of the user and the brightness.
@@ -65,6 +75,7 @@ fun HenshinQuickControls(
     glass: HenshinGlass,
     isListening: () -> Boolean,
     modifier: Modifier = Modifier,
+    expansion: ExpandedBlockController,
     pull: () -> Float = { 1f },
     isLow: Boolean = false,
 ) {
@@ -74,10 +85,18 @@ fun HenshinQuickControls(
     val bluetooth = viewModel.bluetooth
     val tiles = viewModel.firstTiles
     TileListener(listOfNotNull(wifi, cellular, bluetooth) + tiles, isListening)
-    Column(verticalArrangement = Arrangement.spacedBy(heights.space), modifier = modifier) {
+    val isExpanded = expansion.state != ExpandedBlockState.Closed
+    Column(
+        verticalArrangement = Arrangement.spacedBy(heights.space),
+        modifier =
+            modifier.expandedFade(expansion).then(
+                // The card is all there is to read while it is open.
+                if (isExpanded) Modifier.semantics { hideFromAccessibility() } else Modifier
+            ),
+    ) {
         Line(pull, 0f) {
-            if (wifi != null) LinkCard(wifi, glass, heights.card)
-            MobileCard(cellular, bluetooth, glass, heights.card)
+            if (wifi != null) LinkCard(wifi, glass, heights.card, expansion, QUICK_WIFI)
+            MobileCard(cellular, bluetooth, glass, heights.card, expansion)
         }
         if (tiles.isNotEmpty()) {
             Line(pull, .2f) {
@@ -99,15 +118,33 @@ fun HenshinQuickControls(
             }
         }
         Line(pull, .4f) {
-            Box(Modifier.weight(1f).height(heights.bar)) {
-                BrightnessBlock(viewModel.brightness, ControlSize(ControlsLayout.COLUMNS, 2), glass)
+            Box(
+                Modifier.weight(1f)
+                    .height(heights.bar)
+                    .expandedSource(expansion, QUICK_BRIGHTNESS)
+            ) {
+                BrightnessBlock(
+                    viewModel.brightness,
+                    ControlSize(ControlsLayout.COLUMNS, 2),
+                    glass,
+                    onLongPress = { expansion.open(QUICK_BRIGHTNESS) },
+                )
             }
             AutoButton(viewModel.brightness, glass, heights.bar)
         }
         if (isLow) {
             Line(pull, .6f) {
-                Box(Modifier.weight(1f).height(heights.bar)) {
-                    VolumeBlock(viewModel.volume, ControlSize(ControlsLayout.COLUMNS, 2), glass)
+                Box(
+                    Modifier.weight(1f)
+                        .height(heights.bar)
+                        .expandedSource(expansion, QUICK_VOLUME)
+                ) {
+                    VolumeBlock(
+                        viewModel.volume,
+                        ControlSize(ControlsLayout.COLUMNS, 2),
+                        glass,
+                        onLongPress = { expansion.open(QUICK_VOLUME) },
+                    )
                 }
             }
         }
@@ -130,10 +167,24 @@ private fun Line(pull: () -> Float, at: Float, content: @Composable RowScope.() 
     )
 }
 
+/** A connection. The name and a long press open the card of [blockId]; the icon switches it. */
 @Composable
-private fun RowScope.LinkCard(tile: TileViewModel, glass: HenshinGlass, height: Dp) {
-    Box(Modifier.weight(1f).height(height)) {
-        TileBlock(tile, ControlSize(2 * ControlsLayout.CELL, ControlsLayout.CELL), glass)
+private fun RowScope.LinkCard(
+    tile: TileViewModel,
+    glass: HenshinGlass,
+    height: Dp,
+    expansion: ExpandedBlockController,
+    blockId: String?,
+) {
+    val open = blockId?.let { { expansion.open(it) } }
+    Box(Modifier.weight(1f).height(height).expandedSource(expansion, blockId)) {
+        TileBlock(
+            tile,
+            ControlSize(2 * ControlsLayout.CELL, ControlsLayout.CELL),
+            glass,
+            onNameClick = open,
+            onLongPress = open,
+        )
     }
 }
 
@@ -144,10 +195,13 @@ private fun RowScope.MobileCard(
     bluetooth: TileViewModel?,
     glass: HenshinGlass,
     height: Dp,
+    expansion: ExpandedBlockController,
 ) {
     val isOff = cellular?.let { rememberTileState(it).first.isOff } ?: true
     val tile = (if (isOff) bluetooth ?: cellular else cellular) ?: return
-    key(tile.spec) { LinkCard(tile, glass, height) }
+    // Only Bluetooth has a card. When the SIM comes back, the card of Bluetooth closes.
+    val blockId = QUICK_BLUETOOTH.takeIf { tile === bluetooth }
+    key(tile.spec) { LinkCard(tile, glass, height, expansion, blockId) }
 }
 
 @Composable

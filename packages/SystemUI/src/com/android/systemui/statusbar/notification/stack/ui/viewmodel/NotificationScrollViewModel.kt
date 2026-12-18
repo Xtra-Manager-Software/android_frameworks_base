@@ -416,8 +416,9 @@ constructor(
                 blurFraction.map { it != 1f }.distinctUntilChanged(),
                 brightnessMirrorShowing,
                 headsUpNotificationInteractor.hasPinnedRows,
-            ) { blurIsPartial, brightnessMirrorShowing, hasPinnedHun ->
-                (blurIsPartial || hasPinnedHun) && !brightnessMirrorShowing
+                HenshinCards.expandedOverlayFlow,
+            ) { blurIsPartial, brightnessMirrorShowing, hasPinnedHun, expandedOverlay ->
+                (blurIsPartial || hasPinnedHun) && !brightnessMirrorShowing && !expandedOverlay
             }
             .distinctUntilChanged()
             .dumpWhileCollecting("interactive")
@@ -553,8 +554,14 @@ constructor(
                 stackAppearanceInteractor.alphaForBrightnessMirror,
                 PanelPull.notificationsAlpha(sceneInteractor.transitionStateFlow),
                 HenshinCards.isOnFlow,
-            ) { mirror, alpha, isHenshin ->
-                if (isHenshin) minOf(mirror, alpha) else mirror
+                HenshinCards.expandedProgressFlow,
+            ) { mirror, alpha, isHenshin, expandedProgress ->
+                when {
+                    // The cards fade with the block that is opened over them.
+                    expandedProgress > 0f -> minOf(mirror, alpha) * (1f - expandedProgress)
+                    isHenshin -> minOf(mirror, alpha)
+                    else -> mirror
+                }
             }
             .dumpWhileCollecting("maxAlpha")
 

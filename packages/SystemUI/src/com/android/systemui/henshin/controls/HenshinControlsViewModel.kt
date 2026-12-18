@@ -20,6 +20,7 @@ import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
 import com.android.systemui.qs.pipeline.domain.interactor.CurrentTilesInteractor
 import com.android.systemui.qs.pipeline.domain.model.TileModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
+import com.android.systemui.qs.tiles.dialog.InternetDetailsHolder
 import com.android.systemui.statusbar.NotificationShadeWindowController
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 import dagger.assisted.Assisted
@@ -43,6 +44,9 @@ constructor(
     private val tilesInteractor: CurrentTilesInteractor,
     brightnessFactory: BrightnessSliderViewModel.Factory,
     volumeFactory: AudioStreamSliderViewModel.Factory,
+    val expandedVolumeFactory: ExpandedVolumeViewModel.Factory,
+    val expandedBluetoothFactory: ExpandedBluetoothViewModel.Factory,
+    val expandedWifiFactory: InternetDetailsHolder.Factory,
     val mediaFactory: MediaViewModel.Factory,
     val editMode: EditModeViewModel,
     private val window: NotificationShadeWindowController,
@@ -50,6 +54,9 @@ constructor(
 
     /** Tiles of the card with the connections, which the user does not have as a tile. */
     private val extra = mutableStateMapOf<String, QSTile>()
+    private val brightnessExtras = mutableSetOf<String>()
+    private val attemptedBrightnessTiles = mutableSetOf<String>()
+    private val brightnessExpanded = MutableStateFlow(false)
     private val extraExpandable = Expandable(mutableSetOf())
 
     private val tiles: Map<String, TileViewModel> by
@@ -97,6 +104,17 @@ constructor(
         tiles[spec]
             ?: extra[spec]?.let { TileViewModel(it, TileSpec.create(spec), extraExpandable) }
 
+    val darkTheme: TileViewModel?
+        get() = tile(DARK_THEME)
+
+    val nightLight: TileViewModel?
+        get() = tile(NIGHT_LIGHT)
+
+    /** Sets whether the brightness card is still composed. */
+    fun setBrightnessExpanded(isExpanded: Boolean) {
+        brightnessExpanded.value = isExpanded
+    }
+
     /** What is in the card with the connections. The first two have a name. */
     val links: List<TileViewModel>
         get() = LINKS.mapNotNull { specs -> specs.firstNotNullOfOrNull(::tile) }
@@ -120,21 +138,35 @@ constructor(
         coroutineScope {
             launch { brightness.activate() }
             launch {
-                tilesInteractor.currentTiles.collect { current ->
+                combine(tilesInteractor.currentTiles, brightnessExpanded) { current, expanded ->
+                    current to expanded
+                }.collect { (current, expanded) ->
                     val specs = current.map { it.spec.spec }
                     leaving.update { gone -> gone.filterTo(mutableSetOf()) { it in specs } }
                     for (choice in LINKS) {
                         if (choice.none { it in specs || it in extra }) create(choice)
                     }
-                    for (spec in extra.keys.filter { it in specs }) extra.remove(spec)?.destroy()
+                    for (spec in extra.keys.filter { it in specs }) {
+                        extra.remove(spec)?.destroy()
+                        brightnessExtras.remove(spec)
+                    }
+                    if (expanded) {
+                        ensureBrightnessTile(DARK_THEME, specs)
+                        ensureBrightnessTile(NIGHT_LIGHT, specs)
+                    } else {
+                        destroyBrightnessTiles()
+                    }
                 }
             }
         }
     }
 
     override suspend fun onDeactivated() {
+        brightnessExpanded.value = false
         extra.values.forEach { it.destroy() }
         extra.clear()
+        brightnessExtras.clear()
+        attemptedBrightnessTiles.clear()
     }
 
     private val history = mutableStateListOf<Pair<ControlsLayout, List<TileSpec>>>()
@@ -202,6 +234,25 @@ constructor(
         }
     }
 
+    private fun ensureBrightnessTile(spec: String, currentSpecs: List<String>) {
+        if (spec in currentSpecs || spec in attemptedBrightnessTiles) return
+        attemptedBrightnessTiles += spec
+        val tile = tilesInteractor.createTileSync(TileSpec.create(spec)) ?: return
+        if (!tile.isAvailable) {
+            tile.destroy()
+            return
+        }
+        tile.tileSpec = spec
+        extra[spec] = tile
+        brightnessExtras += spec
+    }
+
+    private fun destroyBrightnessTiles() {
+        for (spec in brightnessExtras) extra.remove(spec)?.destroy()
+        brightnessExtras.clear()
+        attemptedBrightnessTiles.clear()
+    }
+
     @AssistedFactory
     interface Factory {
         fun create(scope: CoroutineScope, panel: ControlsPanel): HenshinControlsViewModel
@@ -209,6 +260,8 @@ constructor(
 
     companion object {
         private const val FIRST = 5
+        private const val DARK_THEME = "dark"
+        private const val NIGHT_LIGHT = "night"
 
         /** The first of each line, which this phone has. */
         private val LINKS =

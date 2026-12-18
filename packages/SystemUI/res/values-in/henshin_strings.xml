@@ -24,4 +24,11 @@
     <string name="henshin_edit_resize">Ubah ukuran</string>
     <string name="henshin_edit_up">Pindahkan ke atas</string>
     <string name="henshin_edit_down">Pindahkan ke bawah</string>
+    <string name="henshin_settings">Setelan</string>
+    <string name="henshin_unlock_devices">Buka kunci untuk melihat perangkat</string>
+    <string name="henshin_unlock_networks">Buka kunci untuk melihat jaringan</string>
+    <string name="henshin_bluetooth_unavailable">Bluetooth tidak tersedia</string>
+    <string name="henshin_wifi_none">Tidak ada jaringan</string>
+    <string name="henshin_show_details">Tampilkan detail</string>
+    <string name="henshin_audio_output">Output audio</string>
 </resources>

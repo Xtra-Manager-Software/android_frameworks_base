@@ -35,16 +35,20 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -56,6 +60,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,6 +70,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -230,6 +237,7 @@ fun HenshinControls(
     side: Dp,
     isListening: () -> Boolean,
     modifier: Modifier = Modifier,
+    expansion: ExpandedBlockController,
     isWide: Boolean = false,
     pull: () -> Float = { 1f },
     hasOnlyTiles: Boolean = false,
@@ -241,8 +249,31 @@ fun HenshinControls(
         layout.blocks.mapNotNull { viewModel.tile(it.id) } +
             if (hasLinks) viewModel.links else emptyList()
     TileListener(shown, isListening)
-    ControlPages(viewModel, layout, glass, side, modifier, isWide, pull = pull) { block, _ ->
-        ControlContent(viewModel, block, glass)
+    ControlPages(
+        viewModel,
+        layout,
+        glass,
+        side,
+        modifier.expandedFade(expansion).then(
+            // The card is all there is to read while it is open.
+            if (expansion.state != ExpandedBlockState.Closed) {
+                Modifier.semantics { hideFromAccessibility() }
+            } else Modifier
+        ),
+        isWide,
+        pull = pull,
+        expansion = expansion,
+    ) { block, _ ->
+        val expandedId = "grid:${block.id}"
+        val focusRequester = remember(expandedId) { FocusRequester() }
+        // Focus goes back to the block when its card is closed.
+        DisposableEffect(expandedId, expansion) {
+            expansion.setFocusRestoreAction(expandedId) { focusRequester.requestFocus() }
+            onDispose { expansion.setFocusRestoreAction(expandedId, null) }
+        }
+        Box(Modifier.fillMaxSize().focusRequester(focusRequester)) {
+            ControlContent(viewModel, block, glass, expansion)
+        }
     }
 }
 
@@ -252,13 +283,47 @@ internal fun ControlContent(
     viewModel: HenshinControlsViewModel,
     block: ControlBlock,
     glass: HenshinGlass,
+    expansion: ExpandedBlockController? = null,
 ) {
+    val expand = expansion?.let { { id: String -> it.open(id) } }
     when (block.id) {
-        ControlsLayout.BRIGHTNESS -> BrightnessBlock(viewModel.brightness, block.size, glass)
-        ControlsLayout.VOLUME -> VolumeBlock(viewModel.volume, block.size, glass)
-        ControlsLayout.LINKS -> LinksBlock(viewModel.links, block.size, glass)
-        ControlsLayout.MEDIA -> MediaBlock(viewModel, block.size, glass)
-        else -> viewModel.tile(block.id)?.let { TileBlock(it, block.size, glass) }
+        ControlsLayout.BRIGHTNESS ->
+            BrightnessBlock(
+                viewModel.brightness,
+                block.size,
+                glass,
+                onLongPress = expand?.let { { it("grid:${block.id}") } },
+            )
+        ControlsLayout.VOLUME ->
+            VolumeBlock(
+                viewModel.volume,
+                block.size,
+                glass,
+                onLongPress = expand?.let { { it("grid:${block.id}") } },
+            )
+        ControlsLayout.LINKS ->
+            LinksBlock(
+                viewModel.links,
+                block.size,
+                glass,
+                setOfNotNull(viewModel.wifi?.spec?.spec, viewModel.bluetooth?.spec?.spec),
+                expansion,
+            )
+        ControlsLayout.MEDIA ->
+            MediaBlock(
+                viewModel,
+                block.size,
+                glass,
+                onLongPress = expand?.let { { it("grid:${block.id}") } },
+            )
+        else ->
+            viewModel.tile(block.id)?.let { tile ->
+                val isLink =
+                    block.id == viewModel.wifi?.spec?.spec ||
+                        block.id == viewModel.bluetooth?.spec?.spec
+                val open = if (isLink) expand?.let { { it("grid:${block.id}") } } else null
+                TileBlock(tile, block.size, glass, open, open)
+            }
     }
 }
 
@@ -269,6 +334,7 @@ internal fun BrightnessBlock(
     viewModel: BrightnessSliderViewModel,
     size: ControlSize,
     glass: HenshinGlass,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val target =
@@ -306,7 +372,15 @@ internal fun BrightnessBlock(
             )
     val track =
         rememberHenshinTrack(target, level, target, viewModel.hapticsViewModelFactory, stretch())
-    SliderBlock(track, size, glass, SUN_BRIGHT, SUN_DEEP, viewModel::onIconClick)
+    SliderBlock(
+        track,
+        size,
+        glass,
+        SUN_BRIGHT,
+        SUN_DEEP,
+        viewModel::onIconClick,
+        onLongPress,
+    )
 }
 
 @Composable
@@ -314,6 +388,7 @@ internal fun VolumeBlock(
     viewModel: AudioStreamSliderViewModel,
     size: ControlSize,
     glass: HenshinGlass,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val state by viewModel.slider.collectAsStateWithLifecycle()
     val target =
@@ -337,9 +412,15 @@ internal fun VolumeBlock(
             viewModel.getSliderHapticsViewModelFactory(),
             stretch(),
         )
-    SliderBlock(track, size, glass, glass.bright, glass.deep) {
-        viewModel.toggleMuted(viewModel.slider.value)
-    }
+    SliderBlock(
+        track,
+        size,
+        glass,
+        glass.bright,
+        glass.deep,
+        { viewModel.toggleMuted(viewModel.slider.value) },
+        onLongPress,
+    )
 }
 
 @Composable private fun stretch() = with(LocalDensity.current) { 10.dp.toPx() }
@@ -353,8 +434,14 @@ private fun SliderBlock(
     bright: Color,
     deep: Color,
     onIconTap: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val isLying = size.width > size.height
+    val haptics = LocalHapticFeedback.current
+    val detailsLabel = onLongPress?.let { stringResource(R.string.henshin_show_details) }
+    // A new lambda in each composition must not end a gesture that is under way.
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val hasLongPress = onLongPress != null
     Track(
         track,
         glass,
@@ -374,21 +461,50 @@ private fun SliderBlock(
             .block(glass)
             .then(if (isLying) Modifier.systemGestureExclusion() else Modifier)
             .trackSemantics(track)
-            .pointerInput(track, isLying) {
+            .then(
+                if (onLongPress != null)
+                    Modifier.semantics {
+                        onLongClick(detailsLabel) {
+                            onLongPress()
+                            true
+                        }
+                    }
+                else Modifier
+            )
+            .pointerInput(track, isLying, hasLongPress) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     var from: Float? = null
+                    var isLongPressed = false
+                    var time = down.uptimeMillis
                     try {
                         while (true) {
+                            val left =
+                                down.uptimeMillis +
+                                    viewConfiguration.longPressTimeoutMillis -
+                                    time
+                            val isWaiting = hasLongPress && from == null && !isLongPressed
+                            val event =
+                                if (isWaiting)
+                                    withTimeoutOrNull(left.coerceAtLeast(1)) {
+                                        awaitPointerEvent()
+                                    }
+                                else awaitPointerEvent()
+                            if (event == null) {
+                                isLongPressed = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnLongPress?.invoke()
+                                continue
+                            }
                             val finger =
-                                awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                    ?: break
+                                event.changes.firstOrNull { it.id == down.id } ?: break
+                            time = finger.uptimeMillis
                             val way = finger.position - down.position
                             val along = if (isLying) way.x else -way.y
                             val across = if (isLying) way.y else way.x
                             val length = if (isLying) this.size.width else this.size.height
                             if (!finger.pressed) {
-                                if (from == null && !finger.isConsumed) {
+                                if (!isLongPressed && from == null && !finger.isConsumed) {
                                     val start =
                                         if (isLying) down.position.x
                                         else this.size.height - down.position.y
@@ -396,6 +512,11 @@ private fun SliderBlock(
                                     else track.moveTo(start / length)
                                 }
                                 break
+                            }
+                            // A long press holds the slider still until the finger is lifted.
+                            if (isLongPressed) {
+                                finger.consume()
+                                continue
                             }
                             if (from == null) {
                                 // Another gesture took it.
@@ -467,10 +588,12 @@ private fun TileButton(
     color: () -> Color,
     corner: Dp,
     modifier: Modifier,
+    onLongPress: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val expandable = remember { Expandable(mutableSetOf()) }
+    val detailsLabel = onLongPress?.let { stringResource(R.string.henshin_show_details) }
     Expandable(
         expandable = expandable,
         controller =
@@ -490,8 +613,12 @@ private fun TileButton(
                         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                         if (isSwitch) tile.toggleClick() else tile.mainClick(source)
                     },
+                    onLongClickLabel = detailsLabel,
                     onLongClick = {
-                        if (isSwitch && state.handlesMainClick) tile.mainClick(source)
+                        if (onLongPress != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPress()
+                        } else if (isSwitch && state.handlesMainClick) tile.mainClick(source)
                         else if (state.handlesSettingsClick) tile.settingsClick(source)
                     },
                 )
@@ -508,7 +635,13 @@ private fun TileButton(
 }
 
 @Composable
-internal fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGlass) {
+internal fun TileBlock(
+    tile: TileViewModel,
+    size: ControlSize,
+    glass: HenshinGlass,
+    onNameClick: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
+) {
     val (state, icon) = rememberTileState(tile)
     val isWide = size.width > ControlsLayout.CELL
     // A wide tile with two functions shows its state on the icon only.
@@ -523,6 +656,7 @@ internal fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGla
                 color = { ground },
                 corner = glass.corner,
                 Modifier.fillMaxWidth().aspectRatio(1f).block(glass) { ground },
+                onLongPress,
             ) {
                 SmallTileContent(
                     iconProvider = { load(icon) },
@@ -542,6 +676,7 @@ internal fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGla
         color = { ground },
         corner = glass.corner,
         Modifier.fillMaxSize().block(glass) { ground },
+        onLongPress,
     ) {
         if (isWide) {
             Row(
@@ -550,7 +685,12 @@ internal fun TileBlock(tile: TileViewModel, size: ControlSize, glass: HenshinGla
             ) {
                 TileDot(tile, state, icon, glass, 44.dp, isFilled)
                 Spacer(Modifier.width(11.dp))
-                TileText(state, ink(state, isFilled, glass), Modifier.weight(1f))
+                TileText(
+                    state,
+                    ink(state, isFilled, glass),
+                    Modifier.weight(1f),
+                    onNameClick,
+                )
             }
         } else {
             SmallTileContent(
@@ -639,8 +779,23 @@ private fun TileDot(
 }
 
 @Composable
-private fun TileText(state: TileUiState, color: Color, modifier: Modifier) {
-    Column(modifier.clearAndSetSemantics {}) {
+private fun TileText(
+    state: TileUiState,
+    color: Color,
+    modifier: Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val nameModifier =
+        if (onClick == null) modifier.clearAndSetSemantics {}
+        else
+            modifier
+                .clickable(
+                    onClickLabel = stringResource(R.string.henshin_show_details),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .semantics { contentDescription = state.label }
+    Column(nameModifier) {
         Line(state.label, color, 14.sp, FontWeight.SemiBold)
         if (state.secondaryLabel.isNotBlank())
             Line(state.secondaryLabel, color.copy(alpha = color.alpha * .72f), 12.sp)
@@ -678,7 +833,17 @@ internal fun Line(
 
 /** The connections. As many as there is room for have their name, the others are circles. */
 @Composable
-private fun LinksBlock(links: List<TileViewModel>, size: ControlSize, glass: HenshinGlass) {
+private fun LinksBlock(
+    links: List<TileViewModel>,
+    size: ControlSize,
+    glass: HenshinGlass,
+    expandable: Set<String>,
+    expansion: ExpandedBlockController?,
+) {
+    // Wi-Fi and Bluetooth open their card from the name and with a long press.
+    val open: (TileViewModel) -> String? = { tile ->
+        tile.spec.spec.takeIf { expansion != null && it in expandable }?.let { "grid:links:$it" }
+    }
     val cells = size.width / ControlsLayout.CELL
     if (size.height <= ControlsLayout.CELL) {
         val dots = links.take(if (cells >= 3) 5 else size.width / 2)
@@ -688,7 +853,7 @@ private fun LinksBlock(links: List<TileViewModel>, size: ControlSize, glass: Hen
             modifier = Modifier.fillMaxSize().block(glass).padding(horizontal = 6.dp),
         ) {
             for (tile in dots) key(tile.spec) {
-                LinkDot(tile, glass, if (cells > 3) 50.dp else 42.dp)
+                LinkDot(tile, glass, if (cells > 3) 50.dp else 42.dp, expansion, open(tile))
             }
         }
         return
@@ -704,7 +869,9 @@ private fun LinksBlock(links: List<TileViewModel>, size: ControlSize, glass: Hen
                     verticalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) {
-                    for (tile in part) key(tile.spec) { LinkLine(tile, glass) }
+                    for (tile in part) key(tile.spec) {
+                        LinkLine(tile, glass, expansion, open(tile))
+                    }
                     repeat(lines - part.size) { Spacer(Modifier.height(42.dp)) }
                 }
             }
@@ -715,43 +882,87 @@ private fun LinksBlock(links: List<TileViewModel>, size: ControlSize, glass: Hen
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxSize().block(glass).padding(10.dp),
     ) {
-        for (tile in links.take(lines - 1)) key(tile.spec) { LinkLine(tile, glass) }
+        for (tile in links.take(lines - 1)) key(tile.spec) {
+            LinkLine(tile, glass, expansion, open(tile))
+        }
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            for (tile in links.drop(lines - 1)) key(tile.spec) { LinkDot(tile, glass, 42.dp) }
+            for (tile in links.drop(lines - 1)) key(tile.spec) {
+                LinkDot(tile, glass, 42.dp, expansion, open(tile))
+            }
         }
     }
 }
 
+/**
+ * Makes the element the place where the card of [blockId] grows out of, and the one that has the
+ * focus again when the card is closed. Nothing happens without a card to open.
+ */
 @Composable
-private fun LinkLine(tile: TileViewModel, glass: HenshinGlass) {
+internal fun Modifier.expandedSource(
+    expansion: ExpandedBlockController?,
+    blockId: String?,
+): Modifier {
+    if (expansion == null || blockId == null) return this
+    val focusRequester = remember(blockId) { FocusRequester() }
+    DisposableEffect(expansion, blockId) {
+        expansion.setFocusRestoreAction(blockId) { focusRequester.requestFocus() }
+        onDispose { expansion.setSourceCoordinates(blockId, null) }
+    }
+    return onGloballyPositioned { expansion.setSourceCoordinates(blockId, it) }
+        .focusRequester(focusRequester)
+}
+
+@Composable
+private fun LinkLine(
+    tile: TileViewModel,
+    glass: HenshinGlass,
+    expansion: ExpandedBlockController?,
+    blockId: String?,
+) {
     val (state, icon) = rememberTileState(tile)
+    val open = blockId?.let { id -> expansion?.let { { it.open(id) } } }
     TileButton(
         tile,
         state,
         isSmall = false,
         color = { Color.Transparent },
         corner = glass.cornerOf(42.dp),
-        Modifier.fillMaxWidth().height(42.dp).clip(glass.shapeOf(42.dp)),
+        Modifier.fillMaxWidth()
+            .height(42.dp)
+            .expandedSource(expansion, blockId)
+            .clip(glass.shapeOf(42.dp)),
+        open,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize()) {
             TileDot(tile, state, icon, glass, 42.dp, isOnAccent = false)
             Spacer(Modifier.width(9.dp))
-            TileText(state, ink(state, false, glass), Modifier.weight(1f))
+            TileText(state, ink(state, false, glass), Modifier.weight(1f), open)
         }
     }
 }
 
 @Composable
-private fun LinkDot(tile: TileViewModel, glass: HenshinGlass, size: Dp) {
+private fun LinkDot(
+    tile: TileViewModel,
+    glass: HenshinGlass,
+    size: Dp,
+    expansion: ExpandedBlockController?,
+    blockId: String?,
+) {
     val (state, icon) = rememberTileState(tile)
     val ground by animateColorAsState(if (state.isOn) glass.accent else glass.well, label = "dot")
+    val open = blockId?.let { id -> expansion?.let { { it.open(id) } } }
     TileButton(
         tile,
         state,
         isSmall = true,
         color = { ground },
         corner = glass.cornerOf(size),
-        Modifier.size(size).clip(glass.shapeOf(size)).drawBehind { drawRect(ground) },
+        Modifier.size(size)
+            .expandedSource(expansion, blockId)
+            .clip(glass.shapeOf(size))
+            .drawBehind { drawRect(ground) },
+        open,
     ) {
         SmallTileContent(
             iconProvider = { load(icon) },
@@ -769,8 +980,11 @@ private fun MediaBlock(
     viewModel: HenshinControlsViewModel,
     size: ControlSize,
     glass: HenshinGlass,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val detailsLabel = onLongPress?.let { stringResource(R.string.henshin_show_details) }
     val isLow = size.height <= ControlsLayout.CELL
     val media =
         rememberViewModel("HenshinControls#media") {
@@ -808,7 +1022,20 @@ private fun MediaBlock(
     ) { source ->
         Box(
             Modifier.fillMaxSize()
-                .clickable { card.onClick(source) }
+                // Only a player opens its card: without one there is nothing more to show. A tap
+                // opens it as well, and the app is opened from the card.
+                .combinedClickable(
+                    onClickLabel = detailsLabel,
+                    onLongClickLabel = detailsLabel,
+                    onLongClick =
+                        onLongPress?.let {
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                it()
+                            }
+                        },
+                    onClick = { onLongPress?.invoke() ?: card.onClick(source) },
+                )
                 .semantics { contentDescription = card.contentDescription }
         ) {
             if (isLow) {

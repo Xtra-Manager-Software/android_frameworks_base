@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -91,6 +93,9 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
 import com.android.systemui.henshin.controls.ControlsPanel
+import com.android.systemui.henshin.controls.ExpandedBlockContent
+import com.android.systemui.henshin.controls.ExpandedBlockController
+import com.android.systemui.henshin.controls.ExpandedBlockOverlayHost
 import com.android.systemui.henshin.controls.HENSHIN_SIDE
 import com.android.systemui.henshin.controls.HENSHIN_TOOLBAR_GAP
 import com.android.systemui.henshin.controls.HenshinControls
@@ -100,7 +105,10 @@ import com.android.systemui.henshin.controls.HenshinControlsViewModel
 import com.android.systemui.henshin.controls.HenshinToolbar
 import com.android.systemui.henshin.controls.hasHenshinScrim
 import com.android.systemui.henshin.controls.henshinPanelColor
+import com.android.systemui.henshin.controls.expandedPaneTitle
 import com.android.systemui.henshin.controls.henshinScrimColor
+import com.android.systemui.henshin.controls.isExpandedContentAllowed
+import com.android.systemui.henshin.controls.rememberExpandedBlockController
 import com.android.systemui.henshin.controls.rememberPanelGlass
 import com.android.systemui.henshin.shade.rememberPanelPull
 import com.android.systemui.henshin.volume.HenshinGlass
@@ -212,10 +220,31 @@ constructor(
         LaunchedEffectWithLifecycle(key1 = Unit) { contentViewModel.detectShadeModeChanges() }
 
         val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
+        val editMode = quickSettingsContainerViewModel.editModeViewModel
+        val isEditing by editMode.isEditing.collectAsStateWithLifecycle()
+        val tileDetails = quickSettingsContainerViewModel.detailsViewModel.activeTileDetails
         val pull = rememberPanelPull(key)
         // Here, so that the picture of the screen is there as early as possible.
         val henshinGlass =
             rememberPanelGlass(henshinControls, contentViewModel.isTransparencyEnabled)
+        // One model for the blocks and their expanded cards.
+        val henshinScope = rememberCoroutineScope()
+        val henshinViewModel =
+            if (isHenshin) {
+                rememberViewModel("QuickSettingsShadeOverlay.henshin", key = henshinScope) {
+                    henshinControlsFactory.create(henshinScope, ControlsPanel.SEPARATE)
+                }
+            } else null
+        val expansion = rememberExpandedBlockController()
+        // A card does not outlive the panel, its rotation, a move of the panel, the editor or the
+        // details of a tile. When the screen turns off the panel closes, so a card never stays
+        // open on a device that became locked.
+        val orientation = LocalConfiguration.current.orientation
+        val isIdle = layoutState.isIdle(contentKey)
+        LaunchedEffect(isHenshin, orientation) { expansion.cancel() }
+        LaunchedEffect(isIdle, isEditing, tileDetails) {
+            if (!isIdle || isEditing || tileDetails != null) expansion.cancel()
+        }
 
         Box(
             modifier =
@@ -274,7 +303,9 @@ constructor(
                     containerViewModel = quickSettingsContainerViewModel,
                     henshinControls = henshinControls,
                     henshinControlsFactory = henshinControlsFactory,
+                    henshinViewModel = henshinViewModel,
                     henshinGlass = henshinGlass,
+                    expansion = expansion,
                 )
             }
             SnoozableHeadsUpNotificationPlaceholder(
@@ -282,6 +313,16 @@ constructor(
                 stackScrollView = notificationStackScrollView.get(),
                 viewModel = hunPlaceholderViewModel,
             )
+            if (henshinViewModel != null) {
+                ExpandedBlockOverlayHost(
+                    expansion,
+                    henshinGlass,
+                    isContentAllowed = ::isExpandedContentAllowed,
+                    paneTitle = { expandedPaneTitle(it) },
+                ) {
+                    ExpandedBlockContent(it, henshinViewModel, henshinGlass, Modifier.fillMaxSize())
+                }
+            }
         }
     }
 }
@@ -327,7 +368,9 @@ private fun ContentScope.QuickSettingsContainer(
     containerViewModel: QuickSettingsContainerViewModel,
     henshinControls: HenshinControlsRepository,
     henshinControlsFactory: HenshinControlsViewModel.Factory,
+    henshinViewModel: HenshinControlsViewModel?,
     henshinGlass: HenshinGlass,
+    expansion: ExpandedBlockController,
     modifier: Modifier = Modifier,
 ) {
     val isEditing by containerViewModel.editModeViewModel.isEditing.collectAsStateWithLifecycle()
@@ -418,8 +461,9 @@ private fun ContentScope.QuickSettingsContainer(
                     volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
                     audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
                     henshinControls = henshinControls,
-                    henshinControlsFactory = henshinControlsFactory,
+                    henshinViewModel = henshinViewModel,
                     henshinGlass = henshinGlass,
+                    expansion = expansion,
                     modifier = modifier.sysuiResTag("quick_settings_panel"),
                 )
             }
@@ -437,8 +481,9 @@ private fun ContentScope.QuickSettingsLayout(
     volumeSliderViewModel: AudioStreamSliderViewModel?,
     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
     henshinControls: HenshinControlsRepository,
-    henshinControlsFactory: HenshinControlsViewModel.Factory,
+    henshinViewModel: HenshinControlsViewModel?,
     henshinGlass: HenshinGlass,
+    expansion: ExpandedBlockController,
     modifier: Modifier = Modifier,
 ) {
     val isHenshin by henshinControls.isHenshin.collectAsStateWithLifecycle()
@@ -498,19 +543,15 @@ private fun ContentScope.QuickSettingsLayout(
             else QuickSettingsShade.Dimensions.ToolbarBottomPadding
         )
 
-        if (isHenshin) {
-            val scope = rememberCoroutineScope()
-            val controls =
-                rememberViewModel("QuickSettingsLayout.henshin", key = scope) {
-                    henshinControlsFactory.create(scope, ControlsPanel.SEPARATE)
-                }
+        if (isHenshin && henshinViewModel != null) {
             HenshinControls(
-                controls,
+                henshinViewModel,
                 henshinGlass,
                 side = sidePadding(isHenshin),
                 isListening = { true },
                 isWide = isWideHenshin(henshinControls),
                 pull = pull,
+                expansion = expansion,
             )
             return@Column
         }

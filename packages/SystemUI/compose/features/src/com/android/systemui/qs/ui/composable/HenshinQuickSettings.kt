@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
@@ -32,10 +34,16 @@ import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.modifiers.thenIf
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.henshin.controls.ControlsPanel
+import com.android.systemui.henshin.controls.ExpandedBlockContent
+import com.android.systemui.henshin.controls.ExpandedBlockController
+import com.android.systemui.henshin.controls.ExpandedBlockOverlayHost
 import com.android.systemui.henshin.controls.HenshinControls
 import com.android.systemui.henshin.controls.HenshinControlsEditor
 import com.android.systemui.henshin.controls.HenshinControlsViewModel
+import com.android.systemui.henshin.controls.expandedPaneTitle
 import com.android.systemui.henshin.controls.henshinScrimColor
+import com.android.systemui.henshin.controls.isExpandedContentAllowed
+import com.android.systemui.henshin.controls.rememberExpandedBlockController
 import com.android.systemui.henshin.controls.rememberPanelGlass
 import com.android.systemui.henshin.glass.HENSHIN_MIDDLE
 import com.android.systemui.henshin.shade.fadeAtTop
@@ -64,7 +72,13 @@ internal fun ContentScope.HenshinQuickSettings(
     val henshin = viewModel.henshin
     val isBlurred = viewModel.isTransparencyEnabled
     val isOpen = isAlwaysComposedContentVisible()
+    val isIdle = layoutState.isIdle(Scenes.QuickSettings)
     val glass = rememberPanelGlass(henshin.repository, isBlurred, isOpen)
+    val expansion = rememberExpandedBlockController()
+    // A card does not outlive the panel, its rotation or a move of the panel.
+    val orientation = LocalConfiguration.current.orientation
+    LaunchedEffect(orientation) { expansion.cancel() }
+    LaunchedEffect(isOpen, isIdle) { if (!isOpen || !isIdle) expansion.cancel() }
     val scope = rememberCoroutineScope()
     val controls =
         rememberViewModel("HenshinQuickSettings.controls", key = scope) {
@@ -99,7 +113,17 @@ internal fun ContentScope.HenshinQuickSettings(
                     )
                 }
             } else {
-                List(viewModel, headerViewModel, controls, glass, isOpen)
+                List(viewModel, headerViewModel, controls, glass, isOpen, expansion)
+            }
+        }
+        if (isOpen) {
+            ExpandedBlockOverlayHost(
+                expansion,
+                glass,
+                isContentAllowed = ::isExpandedContentAllowed,
+                paneTitle = { expandedPaneTitle(it) },
+            ) { id ->
+                ExpandedBlockContent(id, controls, glass, Modifier.fillMaxSize())
             }
         }
     }
@@ -112,6 +136,7 @@ private fun ContentScope.List(
     controls: HenshinControlsViewModel,
     glass: HenshinGlass,
     isOpen: Boolean,
+    expansion: ExpandedBlockController,
 ) {
     val pull = rememberPanelPull(Scenes.QuickSettings)
     val toolbar =
@@ -143,6 +168,7 @@ private fun ContentScope.List(
                     isListening = { isOpen },
                     Modifier.padding(horizontal = SIDE).padding(top = if (isWide) 16.dp else 0.dp),
                     pull = pull,
+                    expansion = expansion,
                     // The large blocks are left.
                     hasOnlyTiles = isWide,
                 )
@@ -156,6 +182,7 @@ private fun ContentScope.List(
             pull,
             controls,
             isListening = { isOpen },
+            expansion = expansion,
             hasEdit = true,
         ) {
             blocks(Modifier.fillMaxSize())
