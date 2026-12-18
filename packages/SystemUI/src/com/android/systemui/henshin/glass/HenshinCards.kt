@@ -213,7 +213,8 @@ class HenshinCard(private val view: View) :
         }
     private val bounds = Rect()
     private var radius = -1f
-    private var edges = NIGHT_EDGE
+    private var edges: IntArray? = null
+    private var cardStyle: GlassStyle? = null
     private val place = IntArray(2)
     private val drawnAt = IntArray(2)
 
@@ -229,6 +230,8 @@ class HenshinCard(private val view: View) :
     }
 
     override fun onGlassChange() = view.invalidate()
+
+    override fun onStyleChange() = view.invalidate()
 
     /** The card moves over the screen without being drawn anew, but not what is seen through it. */
     override fun onPreDraw(): Boolean {
@@ -250,30 +253,39 @@ class HenshinCard(private val view: View) :
         }
         // The lens knows one radius. The path has those of both ends.
         val radius = maxOf(radii.first(), radii.last())
-        val edges =
-            when {
-                glass.isSolid -> if (glass.isNight) NIGHT_SOLID_EDGE else DAY_SOLID_EDGE
-                else -> if (glass.isNight) NIGHT_EDGE else DAY_EDGE
-            }
-        if (bounds != this.bounds || radius != this.radius || edges !== this.edges) {
+        val style = glass.style
+        val edges = style.cardEdgeColors(glass.isNight, glass.isSolid)
+        if (
+            bounds != this.bounds ||
+                radius != this.radius ||
+                !edges.contentEquals(this.edges) ||
+                style != cardStyle
+        ) {
             this.bounds.set(bounds)
             this.radius = radius
             this.edges = edges
+            cardStyle = style
             val width = bounds.width().toFloat()
             val height = bounds.height().toFloat()
             node.setPosition(bounds)
-            if (!glass.isSolid)
-                node.setRenderEffect(lens.of(width, height, radius, 16 * density, 32 * density))
-            edge.shader =
-                LinearGradient(
-                    bounds.left.toFloat(),
-                    bounds.top.toFloat(),
-                    bounds.left + minOf(width, height * 2),
-                    bounds.bottom.toFloat(),
-                    edges,
-                    null,
-                    Shader.TileMode.CLAMP,
+            if (!glass.isSolid) {
+                val refraction = style.cardRefraction(density)
+                node.setRenderEffect(
+                    lens.of(width, height, radius, refraction[0], refraction[1])
                 )
+            }
+            edge.shader =
+                edges?.let {
+                    LinearGradient(
+                        bounds.left.toFloat(),
+                        bounds.top.toFloat(),
+                        bounds.left + minOf(width, height * 2),
+                        bounds.bottom.toFloat(),
+                        it,
+                        null,
+                        Shader.TileMode.CLAMP,
+                    )
+                }
         }
         path.rewind()
         path.addRoundRect(
@@ -293,9 +305,9 @@ class HenshinCard(private val view: View) :
             canvas.drawRenderNode(node)
         }
         val isChosen = Color.alpha(color) > CHOSEN
-        if (!isChosen || glass.isSolid) canvas.drawColor(glass.surface)
+        if (!isChosen || glass.isSolid) canvas.drawColor(style.cardSurface(glass.surface))
         if (isChosen) canvas.drawColor(color)
-        canvas.drawPath(path, edge)
+        if (edges != null) canvas.drawPath(path, edge)
         canvas.restore()
         return true
     }
@@ -313,9 +325,5 @@ class HenshinCard(private val view: View) :
 
     private companion object {
         const val CHOSEN = 200
-        val NIGHT_EDGE = intArrayOf(0x5CFFFFFF, 0x14FFFFFF, 0x38FFFFFF)
-        val DAY_EDGE = intArrayOf(0xE6FFFFFF.toInt(), 0x4DFFFFFF, 0xB3FFFFFF.toInt())
-        val NIGHT_SOLID_EDGE = intArrayOf(0x1FFFFFFF, 0x0AFFFFFF, 0x14FFFFFF)
-        val DAY_SOLID_EDGE = intArrayOf(0x0F0B1220, 0x0A0B1220, 0x140B1220)
     }
 }

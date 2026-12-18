@@ -6,8 +6,10 @@
 package com.android.systemui.henshin.glass
 
 import com.android.systemui.henshin.controls.GlassStyle
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +43,52 @@ class HenshinCardsTest {
         val updated = HenshinCardAppearance().update(true, style, isSolid = true)
 
         assertSame(updated, updated.update(true, style, isSolid = true))
+    }
+
+    @Test
+    fun refraction_usesStyleAndDensity() {
+        val style = GlassStyle.Liquid.copy(refractionHeight = 10f, refractionAmount = 20f)
+
+        assertArrayEquals(floatArrayOf(25f, 50f), style.cardRefraction(density = 2.5f), 0f)
+    }
+
+    @Test
+    fun chosenSurface_replacesTheThemeSurface() {
+        val style = GlassStyle.Liquid.copy(surfaceColor = 0xFF102030.toInt())
+
+        assertEquals(0xFF102030.toInt(), style.cardSurface(0xFF405060.toInt()))
+        assertEquals(0xFF405060.toInt(), GlassStyle.Liquid.cardSurface(0xFF405060.toInt()))
+    }
+
+    @Test
+    fun disabledBorder_hasNoEdgeColors() {
+        val style = GlassStyle.Liquid.copy(border = false)
+
+        assertNull(style.cardEdgeColors(isNight = true, isSolid = false))
+    }
+
+    @Test
+    fun chosenBorder_usesItsColorAndTheStyleAlpha() {
+        val style =
+            GlassStyle.Liquid.copy(borderColor = 0x40112233, borderAlpha = .5f)
+
+        assertArrayEquals(
+            intArrayOf(0x80112233.toInt(), 0x80112233.toInt(), 0x80112233.toInt()),
+            style.cardEdgeColors(isNight = true, isSolid = false),
+        )
+    }
+
+    @Test
+    fun themeBorder_scalesEachGradientAlpha() {
+        val style = GlassStyle.Liquid.copy(borderAlpha = .5f)
+
+        assertArrayEquals(
+            intArrayOf(0x2EFFFFFF, 0x0AFFFFFF, 0x1CFFFFFF),
+            style.cardEdgeColors(isNight = true, isSolid = false),
+        )
+        assertArrayEquals(
+            intArrayOf(0x1FFFFFFF, 0x0AFFFFFF, 0x14FFFFFF),
+            GlassStyle.Liquid.cardEdgeColors(isNight = true, isSolid = true),
+        )
     }
 }
