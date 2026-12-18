@@ -23,6 +23,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import com.android.systemui.henshin.controls.GlassStyle
 import com.android.systemui.henshin.volume.HenshinGlass
 import com.kyant.backdrop.effects.LensEffect
 import kotlinx.coroutines.awaitCancellation
@@ -52,6 +53,7 @@ object HenshinCards {
         val surface: Int,
         val isNight: Boolean,
         val isSolid: Boolean = false,
+        val style: GlassStyle = GlassStyle.Liquid,
     )
 
     interface Listener {
@@ -66,6 +68,7 @@ object HenshinCards {
     var glass: Glass? = null
         private set
 
+    private var appearance = HenshinCardAppearance()
     private val style = MutableStateFlow(false)
     val isOnFlow = style.asStateFlow()
 
@@ -103,19 +106,17 @@ object HenshinCards {
     /** Whether the notifications are cards on their own in a panel of HenshinOS. */
     @JvmStatic
     val isOn: Boolean
-        get() = style.value
+        get() = appearance.isOn
 
     /** Whether a panel of HenshinOS is solid. Then nothing behind it is blurred either. */
     @JvmStatic
-    var isSolid = false
-        private set
+    val isSolid: Boolean
+        get() = appearance.isSolid
 
     private val place = MutableStateFlow<Place?>(null)
 
     /** Where the notifications are on a phone that lies on its side, or null if Android decides. */
     val placeFlow = place.asStateFlow()
-
-    private var corner = HenshinGlass.corner(HenshinGlass.DEFAULT_CORNER)
 
     @JvmStatic
     fun add(listener: Listener) {
@@ -136,19 +137,26 @@ object HenshinCards {
         this.place.value = place
     }
 
-    fun setStyle(isOn: Boolean, roundness: Int, isSolid: Boolean) {
-        this.isSolid = isOn && isSolid
-        val corner = HenshinGlass.corner(roundness)
-        if (isOn == this.isOn && corner == this.corner) return
-        this.corner = corner
+    fun setStyle(isOn: Boolean, glassStyle: GlassStyle, isSolid: Boolean) {
+        val updated = appearance.update(isOn, glassStyle, isSolid)
+        if (updated == appearance) return
+        appearance = updated
         style.value = isOn
         listeners.toList().forEach { it.onStyleChange() }
+    }
+
+    /** The old corner-only input remains until its repository moves to the whole style. */
+    fun setStyle(isOn: Boolean, roundness: Int, isSolid: Boolean) {
+        setStyle(isOn, appearance.style.copy(corner = roundness), isSolid)
     }
 
     /** The largest corner of a card in pixels. */
     @JvmStatic
     fun radius(context: Context, original: Float): Float =
-        if (isOn) corner.value * context.resources.displayMetrics.density else original
+        if (isOn)
+            HenshinGlass.corner(appearance.style.corner).value *
+                context.resources.displayMetrics.density
+        else original
 
     /** The space between two cards, beside the line which Android has there. */
     @JvmStatic fun gap(context: Context): Float = 8 * context.resources.displayMetrics.density
@@ -164,7 +172,15 @@ fun HenshinCardsGlass(glass: HenshinGlass) {
         try {
             if (screen == null) {
                 HenshinCards.show(
-                    HenshinCards.Glass(null, 1f, 1f, surface, glass.isNight, isSolid = true)
+                    HenshinCards.Glass(
+                        null,
+                        1f,
+                        1f,
+                        surface,
+                        glass.isNight,
+                        isSolid = true,
+                        style = glass.style,
+                    )
                 )
                 awaitCancellation()
             }
@@ -177,6 +193,7 @@ fun HenshinCardsGlass(glass: HenshinGlass) {
                             alpha,
                             surface,
                             glass.isNight,
+                            style = glass.style,
                         )
                     )
                 }
