@@ -129,7 +129,6 @@ private const val SHRINK_MS = 1800L
 private const val PANEL_PATIENCE = 2
 private const val PATIENCE_MS = 2500L
 private const val LEAVE_MS = 700L
-private val CORNER = 31.dp
 private val TRACK_CORNER = 20.dp
 private val STRETCH = 20.dp
 
@@ -197,6 +196,7 @@ private fun Volume(
     val view = LocalView.current
     val density = LocalDensity.current
     val intensity by viewModel.glassIntensity.collectAsStateWithLifecycle()
+    val style by viewModel.glassStyle.collectAsStateWithLifecycle()
     val isSolid by viewModel.isSolid.collectAsStateWithLifecycle()
     val isBlurSupported by viewModel.isBlurSupported.collectAsStateWithLifecycle()
     val isBlurred = isBlurSupported && !isSolid
@@ -208,7 +208,7 @@ private fun Volume(
     val ringer = ringerModel?.takeIf { !it.isSingleVolume }
     val hasRinger = ringer != null
     val hasActions = hasCaptions || hasSettings
-    val glass = rememberHenshinGlass(isBlurred, intensity, isSolid)
+    val glass = rememberHenshinGlass(isBlurred, intensity, isSolid, style)
     val insets = state.insets
     val place =
         remember(density, constraints, insets, sounds.size, hasRinger, hasActions) {
@@ -279,8 +279,8 @@ private fun Volume(
             if (state.isOnLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
         modifier =
             Modifier.placeAt { glassNow() }
-                .henshinGlass(glass, rememberBackgroundBlur(isBlurred), CORNER)
-                .clip(RoundedCornerShape(CORNER)),
+                .henshinGlass(glass, rememberBackgroundBlur(isBlurred, style.blur.dp))
+                .clip(glass.shape),
     ) {
         if (open < 1f) {
             Track(
@@ -593,8 +593,8 @@ private fun GlassButton(
                     val middle = rest.center
                     Rect(middle.x - half, middle.y - half, middle.x + half, middle.y + half)
                 }
-                .henshinGlass(glass, rememberBackgroundBlur(isBlurred), CORNER)
-                .clip(CircleShape)
+                .henshinGlass(glass, rememberBackgroundBlur(isBlurred, glass.style.blur.dp))
+                .clip(glass.shape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
     ) {

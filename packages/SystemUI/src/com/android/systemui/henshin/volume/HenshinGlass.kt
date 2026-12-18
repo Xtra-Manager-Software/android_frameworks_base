@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+import com.android.systemui.henshin.controls.GlassStyle
 import com.android.systemui.henshin.glass.HenshinScreen
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -59,6 +60,8 @@ class HenshinGlass(
     val corner: Dp = corner(DEFAULT_CORNER),
     /** Nothing is seen through the blocks, and nothing behind them is blurred. */
     val isSolid: Boolean = false,
+    /** How the glass looks and moves, as the user chose it. */
+    val style: GlassStyle = GlassStyle.Liquid,
 ) {
     val shape = RoundedCornerShape(corner)
 
@@ -98,6 +101,7 @@ class HenshinGlass(
             screen: HenshinScreen? = null,
             corner: Dp = corner(DEFAULT_CORNER),
             isSolid: Boolean = false,
+            style: GlassStyle = GlassStyle.Liquid,
         ): HenshinGlass {
             // Without a blur the things behind would make it hard to read.
             fun alpha(original: Float, clear: Float, opaque: Float): Float {
@@ -106,11 +110,18 @@ class HenshinGlass(
                 val delta = (intensity - DEFAULT_INTENSITY) / 50f
                 return original + delta * (if (delta < 0) original - clear else opaque - original)
             }
+            /** The user's color when chosen, and how much of it is drawn. */
+            fun tint(theme: Color): Color =
+                if (isSolid) theme
+                else (style.tint?.let { Color(it) } ?: theme).copy(
+                    alpha = ((style.tint?.let { Color(it) } ?: theme).alpha * style.tintAlpha)
+                        .coerceIn(0f, 1f)
+                )
             return if (isNight)
                 HenshinGlass(
                     tint =
                         if (isSolid) NIGHT_BLOCK
-                        else Color(0xFF11141B).copy(alpha = alpha(.58f, .36f, .92f)),
+                        else tint(Color(0xFF11141B).copy(alpha = alpha(.58f, .36f, .92f))),
                     rimTop = Color.White.copy(alpha = if (isSolid) .14f else .30f),
                     rimBottom = Color.White.copy(alpha = .08f),
                     ink = Color(0xFFF2F4F8),
@@ -119,8 +130,8 @@ class HenshinGlass(
                     block =
                         if (isSolid) NIGHT_BLOCK
                         else if (screen != null)
-                            Color(0xFF2B3342).copy(alpha = alpha(.34f, .10f, .84f))
-                        else Color.White.copy(alpha = .11f),
+                            tint(Color(0xFF2B3342).copy(alpha = alpha(.34f, .10f, .84f)))
+                        else tint(Color.White.copy(alpha = .11f)),
                     blockRim = Color.White.copy(alpha = if (isSolid) .09f else .16f),
                     accent = Color(0xFF2F7BE6),
                     bright = Color(0xFF63ACFF),
@@ -130,10 +141,11 @@ class HenshinGlass(
                     screen = screen,
                     corner = corner,
                     isSolid = isSolid,
+                    style = style,
                 )
             else
                 HenshinGlass(
-                    tint = Color(0xFFF7F9FD).copy(alpha = alpha(.62f, .40f, .94f)),
+                    tint = tint(Color(0xFFF7F9FD).copy(alpha = alpha(.62f, .40f, .94f))),
                     rimTop = Color.White.copy(alpha = .85f),
                     rimBottom = Color(0xFF0B1220).copy(alpha = .10f),
                     ink = Color(0xFF0B1220),
@@ -141,8 +153,9 @@ class HenshinGlass(
                     well = Color(0xFF0B1220).copy(alpha = .09f),
                     block =
                         if (isSolid) Color.White
-                        else if (screen != null) Color.White.copy(alpha = alpha(.40f, .12f, .86f))
-                        else Color.White.copy(alpha = .58f),
+                        else if (screen != null)
+                            tint(Color.White.copy(alpha = alpha(.40f, .12f, .86f)))
+                        else tint(Color.White.copy(alpha = .58f)),
                     blockRim = Color.White.copy(alpha = .80f),
                     accent = Color(0xFF1763CF),
                     bright = Color(0xFF4C98F7),
@@ -152,28 +165,41 @@ class HenshinGlass(
                     screen = screen,
                     corner = corner,
                     isSolid = isSolid,
+                    style = style,
                 )
         }
     }
 }
 
 @Composable
-fun rememberHenshinGlass(isBlurred: Boolean, intensity: Int, isSolid: Boolean): HenshinGlass {
+fun rememberHenshinGlass(
+    isBlurred: Boolean,
+    intensity: Int,
+    isSolid: Boolean,
+    style: GlassStyle = GlassStyle.Liquid,
+): HenshinGlass {
     val isNight = isSystemInDarkTheme()
-    return remember(isNight, isBlurred, intensity, isSolid) {
-        HenshinGlass.of(isNight, isBlurred, intensity, isSolid = isSolid)
+    return remember(isNight, isBlurred, intensity, isSolid, style) {
+        HenshinGlass.of(
+            isNight,
+            isBlurred,
+            intensity,
+            corner = HenshinGlass.corner(style.corner),
+            isSolid = isSolid,
+            style = style,
+        )
     }
 }
 
 /** A part of the window, behind which the screen is blurred, or null when that is impossible. */
 @Composable
-fun rememberBackgroundBlur(isBlurred: Boolean): BackgroundBlurDrawable? {
+fun rememberBackgroundBlur(isBlurred: Boolean, radius: Dp = HenshinGlass.BLUR): BackgroundBlurDrawable? {
     val view = LocalView.current
-    val radius = with(LocalDensity.current) { HenshinGlass.BLUR.roundToPx() }
+    val px = with(LocalDensity.current) { radius.roundToPx() }
     val blur =
-        remember(view, isBlurred, radius) {
+        remember(view, isBlurred, px) {
             if (isBlurred)
-                view.viewRootImpl?.createBackgroundBlurDrawable()?.apply { setBlurRadius(radius) }
+                view.viewRootImpl?.createBackgroundBlurDrawable()?.apply { setBlurRadius(px) }
             else null
         }
     DisposableEffect(blur) { onDispose { blur?.setVisible(false, false) } }
@@ -182,13 +208,24 @@ fun rememberBackgroundBlur(isBlurred: Boolean): BackgroundBlurDrawable? {
 
 private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
 
-fun Modifier.henshinGlass(glass: HenshinGlass, blur: BackgroundBlurDrawable?, corner: Dp) =
+fun Modifier.henshinGlass(glass: HenshinGlass, blur: BackgroundBlurDrawable?) =
     drawBehind {
-        val radius = min(corner.toPx(), size.minDimension / 2)
+        val style = glass.style
+        val radius = min(glass.corner.toPx(), size.minDimension / 2)
         // The shadow sets the glass off from a page of the same color. Nothing of it is below.
-        shadow.setShadowLayer(12.dp.toPx(), 0f, 3.dp.toPx(), glass.shadow.toArgb())
-        drawIntoCanvas {
-            it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, radius, radius, shadow)
+        style.volumeShadow(glass.isNight)?.let { cast ->
+            shadow.setShadowLayer(cast.radius.dp.toPx(), 0f, cast.offset.dp.toPx(), cast.color)
+            drawIntoCanvas {
+                it.nativeCanvas.drawRoundRect(
+                    0f,
+                    0f,
+                    size.width,
+                    size.height,
+                    radius,
+                    radius,
+                    shadow,
+                )
+            }
         }
         drawRoundRect(
             Color.Transparent,
@@ -200,11 +237,15 @@ fun Modifier.henshinGlass(glass: HenshinGlass, blur: BackgroundBlurDrawable?, co
             it.setBounds(0, 0, size.width.roundToInt(), size.height.roundToInt())
             drawIntoCanvas { canvas -> it.draw(canvas.nativeCanvas) }
         }
-        drawRoundRect(glass.tint, cornerRadius = CornerRadius(radius))
+        drawRoundRect(
+            Color(style.volumeSurface(glass.tint.toArgb())),
+            cornerRadius = CornerRadius(radius),
+        )
         val line = 1.dp.toPx()
-        if (size.minDimension > line * 8)
+        val border = style.volumeBorder(glass.rimTop.toArgb(), glass.rimBottom.toArgb())
+        if (border != null && size.minDimension > line * 8)
             drawRoundRect(
-                Brush.verticalGradient(listOf(glass.rimTop, glass.rimBottom)),
+                Brush.verticalGradient(listOf(Color(border.top), Color(border.bottom))),
                 topLeft = Offset(line / 2, line / 2),
                 size = Size(size.width - line, size.height - line),
                 cornerRadius = CornerRadius(radius - line / 2),
