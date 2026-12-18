@@ -145,11 +145,6 @@ object HenshinCards {
         listeners.toList().forEach { it.onStyleChange() }
     }
 
-    /** The old corner-only input remains until its repository moves to the whole style. */
-    fun setStyle(isOn: Boolean, roundness: Int, isSolid: Boolean) {
-        setStyle(isOn, appearance.style.copy(corner = roundness), isSolid)
-    }
-
     /** The largest corner of a card in pixels. */
     @JvmStatic
     fun radius(context: Context, original: Float): Float =
