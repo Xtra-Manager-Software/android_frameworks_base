@@ -24,10 +24,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -108,6 +111,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.settingslib.volume.shared.model.RingerMode
 import com.android.systemui.common.ui.compose.Icon as LoadedIcon
+import com.android.systemui.henshin.controls.glassPress
 import com.android.systemui.res.R
 import com.android.systemui.volume.dialog.ringer.shared.model.VolumeDialogRingerModel
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
@@ -223,6 +227,7 @@ private fun Volume(
             )
         }
     val track = rememberHenshinTrack(viewModel, type, with(density) { STRETCH.toPx() })
+    val capsuleInteraction = remember { MutableInteractionSource() }
 
     LaunchedEffect(savedOnLeft) { if (!state.isTouched) state.isOnLeft = savedOnLeft }
 
@@ -272,13 +277,18 @@ private fun Volume(
     }
 
     val isPanel = mode == HenshinVolumeMode.Panel
-    if (!isPanel) Box(Modifier.fillMaxSize().volumeGestures(viewModel, state, track, place))
+    if (!isPanel)
+        Box(
+            Modifier.fillMaxSize()
+                .volumeGestures(viewModel, state, track, place, capsuleInteraction)
+        )
 
     Box(
         contentAlignment =
             if (state.isOnLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
         modifier =
             Modifier.placeAt { glassNow() }
+                .glassPress(glass.style, capsuleInteraction, glass.shape)
                 .henshinGlass(glass, rememberBackgroundBlur(isBlurred, style.blur.dp))
                 .clip(glass.shape),
     ) {
@@ -395,11 +405,12 @@ private fun Modifier.volumeGestures(
     state: HenshinVolumeState,
     track: HenshinTrack,
     place: HenshinVolumeLayout,
+    interaction: MutableInteractionSource,
 ): Modifier {
     val scope = rememberCoroutineScope()
     val nowTrack by rememberUpdatedState(track)
     val nowPlace by rememberUpdatedState(place)
-    return pointerInput(viewModel, state) {
+    return pointerInput(viewModel, state, interaction) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val held = nowTrack
@@ -412,7 +423,10 @@ private fun Modifier.volumeGestures(
             state.mode = HenshinVolumeMode.Capsule
             val capsule = area.glass(HenshinVolumeMode.Capsule, state.isOnLeft)
             val speed = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+            val press = PressInteraction.Press(down.position)
+            interaction.tryEmit(press)
             var isSideways: Boolean? = null
+            var isLifted = false
             var from = down.position
             try {
                 while (true) {
@@ -421,6 +435,7 @@ private fun Modifier.volumeGestures(
                     if (!finger.pressed) {
                         if (isSideways == null && before == HenshinVolumeMode.Capsule)
                             held.moveTo((capsule.bottom - down.position.y) / capsule.height)
+                        isLifted = true
                         break
                     }
                     speed.addPosition(finger.uptimeMillis, finger.position)
@@ -443,6 +458,10 @@ private fun Modifier.volumeGestures(
                     finger.consume()
                 }
             } finally {
+                interaction.tryEmit(
+                    if (isLifted) PressInteraction.Release(press)
+                    else PressInteraction.Cancel(press)
+                )
                 held.release()
                 state.isTouched = false
                 state.uses++
@@ -584,6 +603,7 @@ private fun GlassButton(
     part: () -> Float,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -593,9 +613,15 @@ private fun GlassButton(
                     val middle = rest.center
                     Rect(middle.x - half, middle.y - half, middle.x + half, middle.y + half)
                 }
+                .glassPress(glass.style, interaction, glass.shape)
                 .henshinGlass(glass, rememberBackgroundBlur(isBlurred, glass.style.blur.dp))
                 .clip(glass.shape)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .semantics { contentDescription = label },
     ) {
         AnimatedContent(
