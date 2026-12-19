@@ -65,10 +65,7 @@ constructor(
      * fallback until the style is saved once.
      */
     val glassStyle: StateFlow<GlassStyle> =
-        combine(
-                settings.stringSetting(GlassStyle.KEY),
-                settings.intSetting(GLASS_INTENSITY, HenshinGlass.DEFAULT_INTENSITY),
-            ) { text, intensity ->
+        combine(settings.stringSetting(GlassStyle.KEY), glassIntensity) { text, intensity ->
                 if (text.isNullOrBlank())
                     GlassStyle.Liquid.copy(blur = HenshinGlass.frost(intensity).value)
                 else GlassStyle.parse(text)

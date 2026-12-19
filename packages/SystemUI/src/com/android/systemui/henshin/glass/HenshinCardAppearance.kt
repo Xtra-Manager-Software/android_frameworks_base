@@ -6,6 +6,7 @@
 package com.android.systemui.henshin.glass
 
 import com.android.systemui.henshin.controls.GlassStyle
+import com.android.systemui.henshin.volume.readableGround
 import kotlin.math.roundToInt
 
 /** The style inputs which can make a notification card draw differently. */
@@ -26,8 +27,9 @@ internal data class HenshinCardAppearance(
 internal fun GlassStyle.cardRefraction(density: Float): FloatArray =
     floatArrayOf(refractionHeight * density, refractionAmount * density)
 
-/** The user's ground, or the ground of the current theme when none was chosen. */
-internal fun GlassStyle.cardSurface(fallback: Int): Int = surfaceColor ?: fallback
+/** The user's ground, adjusted for the theme's ink, or the theme ground when none was chosen. */
+internal fun GlassStyle.cardSurface(fallback: Int, isNight: Boolean): Int =
+    (surfaceColor ?: fallback).readableGround(isNight)
 
 /** The three stops of the card's edge gradient, or null when the edge is disabled. */
 internal fun GlassStyle.cardEdgeColors(isNight: Boolean, isSolid: Boolean): IntArray? {

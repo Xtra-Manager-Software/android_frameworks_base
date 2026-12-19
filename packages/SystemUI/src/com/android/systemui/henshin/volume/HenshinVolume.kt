@@ -203,7 +203,7 @@ private fun Volume(
     val style by viewModel.glassStyle.collectAsStateWithLifecycle()
     val isSolid by viewModel.isSolid.collectAsStateWithLifecycle()
     val isBlurSupported by viewModel.isBlurSupported.collectAsStateWithLifecycle()
-    val isBlurred = isBlurSupported && !isSolid
+    val isBlurred = isBlurSupported && !isSolid && style.blur > 0f
     val sounds by viewModel.all.collectAsStateWithLifecycle()
     val ringerModel by viewModel.ringer.collectAsStateWithLifecycle()
     val hasCaptions by viewModel.areCaptionsVisible.collectAsStateWithLifecycle()

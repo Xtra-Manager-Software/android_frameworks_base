@@ -8,6 +8,7 @@ package com.android.systemui.henshin.volume
 import com.android.systemui.henshin.controls.GlassStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HenshinVolumeAppearanceTest {
@@ -72,7 +73,33 @@ class HenshinVolumeAppearanceTest {
     fun chosenSurface_replacesTheTintGround() {
         val style = GlassStyle.Liquid.copy(surfaceColor = 0xFF102030.toInt())
 
-        assertEquals(0xFF102030.toInt(), style.volumeSurface(0xFF405060.toInt()))
-        assertEquals(0xFF405060.toInt(), GlassStyle.Liquid.volumeSurface(0xFF405060.toInt()))
+        assertEquals(
+            0xFF102030.toInt(),
+            style.volumeSurface(0xFF405060.toInt(), isNight = true),
+        )
+        assertEquals(
+            0xFF405060.toInt(),
+            GlassStyle.Liquid.volumeSurface(0xFF405060.toInt(), isNight = true),
+        )
+    }
+
+    @Test
+    fun chosenLightSurface_isDarkenedForNightInk() {
+        val style = GlassStyle.Liquid.copy(surfaceColor = 0x80FFFFFF.toInt())
+
+        val ground = style.volumeSurface(0, isNight = true)
+
+        assertEquals(0x80, ground ushr 24)
+        assertTrue(relativeLuminance(ground) <= .16f)
+    }
+
+    @Test
+    fun chosenDarkSurface_isLightenedForDayInk() {
+        val style = GlassStyle.Liquid.copy(surfaceColor = 0xFF000000.toInt())
+
+        val ground = style.volumeSurface(0, isNight = false)
+
+        assertEquals(0xFF, ground ushr 24)
+        assertTrue(relativeLuminance(ground) >= .55f)
     }
 }

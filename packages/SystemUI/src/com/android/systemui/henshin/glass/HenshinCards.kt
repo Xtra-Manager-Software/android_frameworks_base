@@ -215,7 +215,10 @@ class HenshinCard(private val view: View) :
     private var radius = -1f
     private var edges: IntArray? = null
     private var cardStyle: GlassStyle? = null
+    private var night = false
     private var solid = false
+    private var surface = 0
+    private var ground = 0
     private val place = IntArray(2)
     private val drawnAt = IntArray(2)
 
@@ -255,18 +258,20 @@ class HenshinCard(private val view: View) :
         // The lens knows one radius. The path has those of both ends.
         val radius = maxOf(radii.first(), radii.last())
         val style = glass.style
-        val edges = style.cardEdgeColors(glass.isNight, glass.isSolid)
-        if (
-            bounds != this.bounds ||
-                radius != this.radius ||
-                !edges.contentEquals(this.edges) ||
-                style != cardStyle ||
-                glass.isSolid != solid
-        ) {
+        val styleChanged = style != cardStyle || glass.isNight != night || glass.isSolid != solid
+        val edges =
+            if (styleChanged || this.edges == null) style.cardEdgeColors(glass.isNight, glass.isSolid)
+            else this.edges
+        if (glass.surface != surface || styleChanged) {
+            surface = glass.surface
+            ground = style.cardSurface(surface, glass.isNight)
+        }
+        if (bounds != this.bounds || radius != this.radius || styleChanged) {
             this.bounds.set(bounds)
             this.radius = radius
             this.edges = edges
             cardStyle = style
+            night = glass.isNight
             this.solid = glass.isSolid
             val width = bounds.width().toFloat()
             val height = bounds.height().toFloat()
@@ -309,7 +314,7 @@ class HenshinCard(private val view: View) :
             canvas.drawRenderNode(node)
         }
         val isChosen = Color.alpha(color) > CHOSEN
-        if (!isChosen || glass.isSolid) canvas.drawColor(style.cardSurface(glass.surface))
+        if (!isChosen || glass.isSolid) canvas.drawColor(ground)
         if (isChosen) canvas.drawColor(color)
         if (edges != null) canvas.drawPath(path, edge)
         canvas.restore()

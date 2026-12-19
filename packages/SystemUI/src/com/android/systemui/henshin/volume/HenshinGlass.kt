@@ -64,6 +64,7 @@ class HenshinGlass(
     val style: GlassStyle = GlassStyle.Liquid,
 ) {
     val shape = RoundedCornerShape(corner)
+    val volumeGround: Color = Color(style.volumeSurface(tint.toArgb(), isNight))
 
     /** What lies in a block is as round or square as the block. */
     fun shapeOf(size: Dp, part: Float = .81f) = RoundedCornerShape(cornerOf(size, part))
@@ -111,12 +112,13 @@ class HenshinGlass(
                 return original + delta * (if (delta < 0) original - clear else opaque - original)
             }
             /** The user's color when chosen, and how much of it is drawn. */
-            fun tint(theme: Color): Color =
-                if (isSolid) theme
-                else (style.tint?.let { Color(it) } ?: theme).copy(
-                    alpha = ((style.tint?.let { Color(it) } ?: theme).alpha * style.tintAlpha)
-                        .coerceIn(0f, 1f)
-                )
+            fun tint(theme: Color): Color {
+                if (isSolid) return theme
+                val chosenTint = style.tint
+                val chosen =
+                    if (chosenTint != null) Color(chosenTint.readableGround(isNight)) else theme
+                return chosen.copy(alpha = (chosen.alpha * style.tintAlpha).coerceIn(0f, 1f))
+            }
             return if (isNight)
                 HenshinGlass(
                     tint =
@@ -198,7 +200,7 @@ fun rememberBackgroundBlur(isBlurred: Boolean, radius: Dp = HenshinGlass.BLUR): 
     val px = with(LocalDensity.current) { radius.roundToPx() }
     val blur =
         remember(view, isBlurred, px) {
-            if (isBlurred)
+            if (isBlurred && px > 0)
                 view.viewRootImpl?.createBackgroundBlurDrawable()?.apply { setBlurRadius(px) }
             else null
         }
@@ -238,7 +240,7 @@ fun Modifier.henshinGlass(glass: HenshinGlass, blur: BackgroundBlurDrawable?) =
             drawIntoCanvas { canvas -> it.draw(canvas.nativeCanvas) }
         }
         drawRoundRect(
-            Color(style.volumeSurface(glass.tint.toArgb())),
+            glass.volumeGround,
             cornerRadius = CornerRadius(radius),
         )
         val line = 1.dp.toPx()

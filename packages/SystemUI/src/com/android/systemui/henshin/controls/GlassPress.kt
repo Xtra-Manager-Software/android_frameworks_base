@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,7 @@ fun Modifier.glassPress(
     val isPressed by interactionSource.collectIsPressedAsState()
     val appearance = style.pressAppearance(isPressed)
     val scale = rememberPressScale(style, appearance.scale)
+    val reusablePath = remember { Path() }
     val sink by
         animateFloatAsState(
             targetValue = appearance.depth,
@@ -65,12 +67,16 @@ fun Modifier.glassPress(
             val path =
                 when (outline) {
                     is Outline.Rounded ->
-                        Path().apply {
+                        reusablePath.apply {
+                            rewind()
                             addRoundRect(outline.roundRect)
                         }
                     is Outline.Generic -> outline.path
                     is Outline.Rectangle ->
-                        Path().apply { addRect(outline.rect) }
+                        reusablePath.apply {
+                            rewind()
+                            addRect(outline.rect)
+                        }
                 }
             clipPath(path) { drawRect(Color.White.copy(alpha = .10f)) }
         }
