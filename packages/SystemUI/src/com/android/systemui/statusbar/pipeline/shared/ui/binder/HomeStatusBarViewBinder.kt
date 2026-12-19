@@ -26,6 +26,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.View
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -33,6 +34,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
+import com.android.systemui.henshin.statusbar.ClockSide
+import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.StatusBarLayout
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -312,7 +316,10 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     }
 
                     launch {
-                        clockState.collect { state ->
+                        combine(clockState, viewModel.statusBarStyle) { state, style ->
+                                state to style
+                            }
+                            .collect { (state, style) ->
                             // We only want to hide left clock for HUN
                             val hunBlocksClock =
                                 state.position == CLOCK_POSITION_LEFT && state.hideForHun
@@ -330,13 +337,28 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                     state.visibilityModel.copy(visibility = View.GONE)
                                 }
 
-                            // Pick active clock view
+                            // Pick active clock view: the position chosen in the settings, the
+                            // style of the status bar when that position is the one it wants
                             val activeClock: Clock? =
                                 when (state.position) {
                                     CLOCK_POSITION_CENTER -> centerClock ?: leftClock
                                     CLOCK_POSITION_RIGHT -> rightClock ?: leftClock
                                     CLOCK_POSITION_LEFT -> leftClock
                                     else -> leftClock
+                                }
+                            val preferredClock: Clock? =
+                                when (StatusBarLayout.of(style).clockSide) {
+                                    ClockSide.Center -> centerClock ?: leftClock
+                                    ClockSide.Start -> leftClock
+                                }
+                            val chosenClock =
+                                if (
+                                    activeClock === leftClock &&
+                                        preferredClock !== leftClock
+                                ) {
+                                    preferredClock
+                                } else {
+                                    activeClock
                                 }
 
                             // Hide all clocks first
@@ -345,7 +367,24 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                             rightClock?.visibility = View.GONE
 
                             // Show only the active one
-                            activeClock?.adjustVisibility(finalVisibility)
+                            chosenClock?.adjustVisibility(finalVisibility)
+                        }
+                    }
+
+                    launch {
+                        viewModel.statusBarStyle.collect { style ->
+                            val look = StatusBarLook.of(style)
+                            listOfNotNull(leftClock, centerClock, rightClock).forEach { clock ->
+                                clock.setTypeface(
+                                    clock.typeface,
+                                    look.clockWeight,
+                                )
+                                clock.setTextSize(
+                                    TypedValue.COMPLEX_UNIT_SP,
+                                    look.clockSizeSp,
+                                )
+                                clock.letterSpacing = look.clockLetterSpacingEm
+                            }
                         }
                     }
                 }

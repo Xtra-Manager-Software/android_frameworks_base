@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,10 @@ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDispla
 import com.android.systemui.headline.ui.compose.Headline
 import com.android.systemui.headline.ui.compose.drawWithHeadlineScrim
 import com.android.systemui.headline.ui.viewmodel.HeadlineViewModel
+import com.android.systemui.henshin.statusbar.HenshinBatteryPill
+import com.android.systemui.henshin.statusbar.HenshinEndSideRow
+import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.percentStyle
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.lifecycle.WindowLifecycleState
 import com.android.systemui.lifecycle.rememberViewModel
@@ -623,33 +628,44 @@ private fun addEndSideComposable(
         ComposeView(phoneStatusBarView.context).apply {
             setContent {
                 val endSideWidth by rememberViewWidthAsState(endSideContainerView)
+                val style by statusBarViewModel.statusBarStyle.collectAsState()
+                val look = remember(style) { StatusBarLook.of(style) }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                HenshinEndSideRow(
+                    look = look,
                     modifier =
                         Modifier.widthIn(max = with(LocalDensity.current) { endSideWidth.toDp() })
                             .sysUiResTagContainer(),
-                ) {
-                    SystemStatusIconsContainer(
-                        viewModelFactory = statusBarViewModel.systemStatusIconsViewModelFactory,
-                        isDark = statusBarViewModel.areaDark,
-                        modifier = Modifier.weight(1f, fill = false).sysuiResTag("system_icons"),
-                        systemStatusIconBlockListInteractor =
-                            statusBarViewModel.systemStatusIconBlockListInteractor,
-                    )
-
-                    val viewModel =
-                        rememberViewModel(traceName = "UnifiedBattery") {
-                            statusBarViewModel.unifiedBatteryViewModel.create()
+                    icons = {
+                        SystemStatusIconsContainer(
+                            viewModelFactory = statusBarViewModel.systemStatusIconsViewModelFactory,
+                            isDark = statusBarViewModel.areaDark,
+                            modifier = Modifier.weight(1f, fill = false).sysuiResTag("system_icons"),
+                            systemStatusIconBlockListInteractor =
+                                statusBarViewModel.systemStatusIconBlockListInteractor,
+                        )
+                    },
+                    battery = {
+                        val viewModel =
+                            rememberViewModel(traceName = "UnifiedBattery") {
+                                statusBarViewModel.unifiedBatteryViewModel.create()
+                            }
+                        HenshinBatteryPill(
+                            look = look,
+                            tint =
+                                if (statusBarViewModel.areaDark.isDarkTheme(android.graphics.Rect()))
+                                    Color.White
+                                else Color.Black,
+                        ) {
+                            BatteryWithPercent(
+                                viewModel = viewModel,
+                                isDarkProvider = { statusBarViewModel.areaDark },
+                                modifier = Modifier.wrapContentSize(),
+                                showPercent = viewModel.isBatteryPercentSettingEnabled,
+                            )
                         }
-                    BatteryWithPercent(
-                        viewModel = viewModel,
-                        isDarkProvider = { statusBarViewModel.areaDark },
-                        modifier = Modifier.wrapContentSize(),
-                        showPercent = viewModel.isBatteryPercentSettingEnabled,
-                    )
-                }
+                    },
+                )
             }
         }
 

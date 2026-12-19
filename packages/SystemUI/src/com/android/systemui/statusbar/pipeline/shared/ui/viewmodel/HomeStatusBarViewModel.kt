@@ -29,6 +29,8 @@ import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.desktop.domain.interactor.DesktopInteractor
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAware
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayId
+import com.android.systemui.henshin.statusbar.HenshinStatusBarRepository
+import com.android.systemui.henshin.statusbar.StatusBarStyle
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.Edge
@@ -261,6 +263,9 @@ interface HomeStatusBarViewModel : Activatable {
     /** True if the sign out button is currently visible. */
     val isSignOutButtonVisible: Boolean
 
+    /** The style of the status bar chosen in the settings. */
+    val statusBarStyle: Flow<StatusBarStyle>
+
     /** Notifies that the current user should be signed out. */
     fun onSignOut()
 
@@ -311,6 +316,7 @@ constructor(
     private val userLogoutInteractor: UserLogoutInteractor,
     private val scrollToTopInteractor: ScrollToTopInteractor,
     private val headsUpNotificationInteractor: HeadsUpNotificationInteractor,
+    henshinStatusBarRepository: HenshinStatusBarRepository,
 ) : HomeStatusBarViewModel, HydratedActivatable(enableEnqueuedActivations = true) {
 
     val logger = loggerFactory.getOrCreate(logBufferName(thisDisplayId), 60)
@@ -659,6 +665,8 @@ constructor(
                 flowOf(false)
             }
             .hydratedStateOf(initialValue = false)
+
+    override val statusBarStyle: Flow<StatusBarStyle> = henshinStatusBarRepository.style
 
     override fun onSignOut() {
         logger.d { "onSignOut" }
