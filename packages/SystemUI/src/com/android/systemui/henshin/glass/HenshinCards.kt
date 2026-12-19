@@ -215,6 +215,7 @@ class HenshinCard(private val view: View) :
     private var radius = -1f
     private var edges: IntArray? = null
     private var cardStyle: GlassStyle? = null
+    private var solid = false
     private val place = IntArray(2)
     private val drawnAt = IntArray(2)
 
@@ -259,21 +260,24 @@ class HenshinCard(private val view: View) :
             bounds != this.bounds ||
                 radius != this.radius ||
                 !edges.contentEquals(this.edges) ||
-                style != cardStyle
+                style != cardStyle ||
+                glass.isSolid != solid
         ) {
             this.bounds.set(bounds)
             this.radius = radius
             this.edges = edges
             cardStyle = style
+            this.solid = glass.isSolid
             val width = bounds.width().toFloat()
             val height = bounds.height().toFloat()
             node.setPosition(bounds)
-            if (!glass.isSolid) {
-                val refraction = style.cardRefraction(density)
-                node.setRenderEffect(
+            node.setRenderEffect(
+                if (glass.isSolid) null
+                else {
+                    val refraction = style.cardRefraction(density)
                     lens.of(width, height, radius, refraction[0], refraction[1])
-                )
-            }
+                }
+            )
             edge.shader =
                 edges?.let {
                     LinearGradient(

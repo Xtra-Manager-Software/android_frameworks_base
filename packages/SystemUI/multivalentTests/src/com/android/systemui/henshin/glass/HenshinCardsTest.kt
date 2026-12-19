@@ -46,6 +46,16 @@ class HenshinCardsTest {
     }
 
     @Test
+    fun unchangedStyle_solidChangeRequestsAnotherDraw() {
+        val style = GlassStyle.Liquid.copy(corner = 60)
+        val glass = HenshinCardAppearance().update(true, style, isSolid = false)
+        val solid = glass.update(true, style, isSolid = true)
+
+        assertTrue(solid.isSolid)
+        assertEquals(glass, solid.update(true, style, isSolid = false))
+    }
+
+    @Test
     fun refraction_usesStyleAndDensity() {
         val style = GlassStyle.Liquid.copy(refractionHeight = 10f, refractionAmount = 20f)
 
