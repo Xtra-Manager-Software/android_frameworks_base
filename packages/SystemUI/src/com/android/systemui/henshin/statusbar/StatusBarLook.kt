@@ -25,21 +25,24 @@ data class StatusBarLook(
     val batteryPillAlpha: Float = .16f,
     /** The weight of the percent next to the battery. */
     val batteryPercentWeight: Int = 500,
+    /** Whether the percent is drawn inside the battery icon, as on iOS. */
+    val batteryPercentInside: Boolean = false,
 ) {
     companion object {
         /** The default of HenshinOS. */
         val Henshin = StatusBarLook()
 
-        /** Like iOS 27: a semibold time, tight icons and a pill around the battery. */
+        /** Like iOS 27: a semibold time, tight icons and a solid capsule battery. */
         val Ios =
             StatusBarLook(
                 clockWeight = 600,
                 clockSizeSp = 15f,
                 clockLetterSpacingEm = -.01f,
-                iconSpacingDp = 4f,
-                batteryPill = true,
-                batteryPillAlpha = .18f,
+                iconSpacingDp = 3f,
+                batteryPill = false,
+                batteryPillAlpha = 0f,
                 batteryPercentWeight = 600,
+                batteryPercentInside = true,
             )
 
         /** Like the stock of the OEM (ColorOS 17): a bold, larger time and wider icons. */

@@ -21,6 +21,7 @@ import android.animation.AnimatorListenerAdapter
 import android.app.WindowConfiguration
 import android.content.ContentResolver
 import android.database.ContentObserver
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +36,7 @@ import com.android.app.animation.Interpolators
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
 import com.android.systemui.henshin.statusbar.ClockSide
+import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
 import com.android.systemui.henshin.statusbar.StatusBarLook
 import com.android.systemui.henshin.statusbar.StatusBarLayout
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -372,13 +374,15 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     }
 
                     launch {
+                        val clocks = listOfNotNull(leftClock, centerClock, rightClock)
+                        val baseTypefaces = clocks.associateWith { it.typeface }
                         viewModel.statusBarStyle.collect { style ->
+                            HenshinStatusBarStyle.update(style)
                             val look = StatusBarLook.of(style)
-                            listOfNotNull(leftClock, centerClock, rightClock).forEach { clock ->
-                                clock.setTypeface(
-                                    clock.typeface,
-                                    look.clockWeight,
-                                )
+                            clocks.forEach { clock ->
+                                val base = baseTypefaces[clock]
+                                clock.typeface =
+                                    Typeface.create(base, look.clockWeight, /* italic= */ false)
                                 clock.setTextSize(
                                     TypedValue.COMPLEX_UNIT_SP,
                                     look.clockSizeSp,

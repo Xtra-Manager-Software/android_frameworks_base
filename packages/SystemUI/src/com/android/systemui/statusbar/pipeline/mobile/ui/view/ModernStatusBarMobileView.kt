@@ -19,10 +19,13 @@ package com.android.systemui.statusbar.pipeline.mobile.ui.view
 import android.content.Context
 import android.content.res.Configuration
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.android.keyguard.AlphaOptimizedLinearLayout
+import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.mobileTypeMarginsForStyle
 import com.android.systemui.kairos.KairosNetwork
 import com.android.systemui.kairos.buildSpec
 import com.android.systemui.res.R
@@ -84,12 +87,28 @@ class ModernStatusBarMobileView(context: Context, attrs: AttributeSet?) :
 
         // RAT indicator container
         requireViewById<FrameLayout>(R.id.mobile_type_container).apply {
-            // marginStart is moved to the outer group
-            (layoutParams as MarginLayoutParams).marginStart = 0
-            (layoutParams as MarginLayoutParams).marginEnd =
+            // marginStart is moved to the outer group in stock styles; iOS puts the type label on
+            // the right of the signal bars, so keep the gap on its inner (start) edge instead.
+            val defaultMarginEnd =
                 context.resources.getDimensionPixelSize(
                     R.dimen.status_bar_mobile_type_container_margin_end
                 )
+            val iosStartGapPx =
+                TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP,
+                        4.5f,
+                        context.resources.displayMetrics,
+                    )
+                    .toInt()
+            val (marginStart, marginEnd) =
+                mobileTypeMarginsForStyle(
+                    originalStartPx = 0,
+                    originalEndPx = defaultMarginEnd,
+                    iosStartGapPx = iosStartGapPx,
+                    style = HenshinStatusBarStyle.style.value,
+                )
+            (layoutParams as MarginLayoutParams).marginStart = marginStart
+            (layoutParams as MarginLayoutParams).marginEnd = marginEnd
             layoutParams.height =
                 context.resources.getDimensionPixelSize(
                     R.dimen.status_bar_mobile_container_height_updated

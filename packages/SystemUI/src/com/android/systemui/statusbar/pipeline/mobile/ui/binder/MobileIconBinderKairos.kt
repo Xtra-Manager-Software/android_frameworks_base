@@ -18,14 +18,23 @@ package com.android.systemui.statusbar.pipeline.mobile.ui.binder
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Space
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.IosCellularDrawable
+import com.android.systemui.henshin.statusbar.IosCellularSpec
+import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
+import com.android.systemui.henshin.statusbar.StatusBarStyle
+import com.android.systemui.henshin.statusbar.iosShouldShowSosForSignal
 import com.android.systemui.kairos.BuildScope
 import com.android.systemui.kairos.BuildSpec
 import com.android.systemui.kairos.KairosNetwork
@@ -37,6 +46,7 @@ import com.android.systemui.kairos.util.nameTag
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.StatusBarIconView
+import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.LocationBasedMobileViewModelKairos
@@ -142,6 +152,33 @@ object MobileIconBinderKairos {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
+        val signalGroupView = iconView.parent as View
+        val originalMobileGroupChildren = mobileGroupView.children.toList()
+        val initialTypeLp = networkTypeContainer.layoutParams as? MarginLayoutParams
+        val originalTypeMarginStart =
+            if (NewStatusBarIcons.isEnabled) 0 else (initialTypeLp?.marginStart ?: 0)
+        val originalTypeMarginEnd =
+            if (NewStatusBarIcons.isEnabled) {
+                view.resources.getDimensionPixelSize(
+                    R.dimen.status_bar_mobile_type_container_margin_end
+                )
+            } else {
+                initialTypeLp?.marginEnd ?: 0
+            }
+        val iosTypeStartGapPx =
+            TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    4.5f,
+                    view.resources.displayMetrics,
+                )
+                .toInt()
+        val iosCellularDrawable = IosCellularDrawable(view.context)
+        val iosNetworkTypeDrawable = IosNetworkTypeDrawable(view.context)
+        val iosSosDrawable = IosNetworkTypeDrawable(view.context).apply { setLabel("SOS") }
+        val styleState =
+            HenshinStatusBarStyle.style.toState(
+                nameTag { "MobileIconBinderKairos.style" }
+            )
         val roamingView = view.requireViewById<ImageView>(R.id.mobile_roaming)
         val roamingSpace = view.requireViewById<Space>(R.id.mobile_roaming_space)
         val dotView = view.requireViewById<StatusBarIconView>(R.id.status_bar_dot)
@@ -199,50 +236,72 @@ object MobileIconBinderKairos {
                 view.requestLayout()
             }
 
-            // Set the icon for the triangle
-            viewModel.icon.pairwise(initialPreviousValue = null).observe(
-                name = nameTag { "MobileIconBinderKairos.setIcon" }
-            ) { (oldIcon, newIcon) ->
-                val shouldRequestLayout =
-                    when {
-                        oldIcon == null -> true
-                        oldIcon::class != newIcon::class &&
-                            (oldIcon is SignalIconModel.Satellite ||
-                                newIcon is SignalIconModel.Satellite) -> true
-                        oldIcon is SignalIconModel.CellularTypeIconModel &&
-                            newIcon is SignalIconModel.CellularTypeIconModel -> {
-                            oldIcon.numberOfLevels != newIcon.numberOfLevels
+            // Set the icon for the triangle (or "SOS" on iOS when emergency-only/no service)
+            combine(
+                    viewModel.icon.pairwise(initialPreviousValue = null),
+                    viewModel.networkTypeIcon,
+                    styleState,
+                ) { (oldIcon, newIcon), dataTypeId, style ->
+                    Triple(oldIcon to newIcon, dataTypeId != null, style)
+                }
+                .observe(name = nameTag { "MobileIconBinderKairos.setIcon" }) {
+                    (iconPair, hasNetworkType, style) ->
+                    val (oldIcon, newIcon) = iconPair
+                    val shouldRequestLayout =
+                        when {
+                            oldIcon == null -> true
+                            oldIcon::class != newIcon::class &&
+                                (oldIcon is SignalIconModel.Satellite ||
+                                    newIcon is SignalIconModel.Satellite) -> true
+                            oldIcon is SignalIconModel.CellularTypeIconModel &&
+                                newIcon is SignalIconModel.CellularTypeIconModel -> {
+                                oldIcon.numberOfLevels != newIcon.numberOfLevels
+                            }
+                            else -> false
                         }
-                        else -> false
+                    var drawableSwitched = false
+                    if (newIcon is SignalIconModel.CellularTypeIconModel) {
+                        val packedSignalDrawableState = newIcon.toSignalDrawableState()
+                        viewModel.verboseLogger?.logBinderReceivedSignalCellularTypeIcon(
+                            parentView = view,
+                            subId = viewModel.subscriptionId,
+                            icon = newIcon,
+                            packedSignalDrawableState = packedSignalDrawableState,
+                            shouldRequestLayout = shouldRequestLayout,
+                        )
+                        if (style == StatusBarStyle.Ios) {
+                            mobileDrawable.level = packedSignalDrawableState
+                            val spec = IosCellularSpec.fromPackedState(packedSignalDrawableState)
+                            if (iosShouldShowSosForSignal(spec, hasNetworkType)) {
+                                drawableSwitched = iconView.drawable !== iosSosDrawable
+                                iconView.setImageDrawable(iosSosDrawable)
+                            } else {
+                                drawableSwitched = iconView.drawable !== iosCellularDrawable
+                                iosCellularDrawable.setSpec(spec)
+                                iconView.setImageDrawable(iosCellularDrawable)
+                            }
+                        } else {
+                            drawableSwitched = iconView.drawable !== mobileDrawable
+                            iconView.setImageDrawable(mobileDrawable)
+                            mobileDrawable.level = packedSignalDrawableState
+                        }
+                        viewModel.verboseLogger?.logBinderSignalIconResult(
+                            parentView = view,
+                            subId = viewModel.subscriptionId,
+                            unpackedLevel = mobileDrawable.unpackLevel(),
+                        )
+                    } else if (newIcon is SignalIconModel.Satellite) {
+                        viewModel.verboseLogger?.logBinderReceivedSignalSatelliteIcon(
+                            parentView = view,
+                            subId = viewModel.subscriptionId,
+                            icon = newIcon,
+                        )
+                        IconViewBinder.bind(newIcon.icon, iconView)
                     }
-                if (newIcon is SignalIconModel.CellularTypeIconModel) {
-                    val packedSignalDrawableState = newIcon.toSignalDrawableState()
-                    viewModel.verboseLogger?.logBinderReceivedSignalCellularTypeIcon(
-                        parentView = view,
-                        subId = viewModel.subscriptionId,
-                        icon = newIcon,
-                        packedSignalDrawableState = packedSignalDrawableState,
-                        shouldRequestLayout = shouldRequestLayout,
-                    )
-                    iconView.setImageDrawable(mobileDrawable)
-                    mobileDrawable.level = packedSignalDrawableState
-                    viewModel.verboseLogger?.logBinderSignalIconResult(
-                        parentView = view,
-                        subId = viewModel.subscriptionId,
-                        unpackedLevel = mobileDrawable.unpackLevel(),
-                    )
-                } else if (newIcon is SignalIconModel.Satellite) {
-                    viewModel.verboseLogger?.logBinderReceivedSignalSatelliteIcon(
-                        parentView = view,
-                        subId = viewModel.subscriptionId,
-                        icon = newIcon,
-                    )
-                    IconViewBinder.bind(newIcon.icon, iconView)
+                    if (shouldRequestLayout || drawableSwitched) {
+                        iconView.requestLayout()
+                    }
                 }
-                if (shouldRequestLayout) {
-                    iconView.requestLayout()
-                }
-            }
 
             viewModel.contentDescription.observe(
                 name = nameTag { "MobileIconBinderKairos.bindContentDescription" }
@@ -250,24 +309,45 @@ object MobileIconBinderKairos {
                 MobileContentDescriptionViewBinder.bind(it, view)
             }
 
-            // Set the network type icon
-            viewModel.networkTypeIcon.observe(
-                name = nameTag { "MobileIconBinderKairos.networkTypeIcon" }
-            ) { dataTypeId ->
-                viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
-                    view,
-                    viewModel.subscriptionId,
-                    dataTypeId,
+            styleState.observe(name = nameTag { "MobileIconBinderKairos.mobileGroupOrder" }) {
+                style ->
+                arrangeMobileGroup(
+                    mobileGroupView = mobileGroupView,
+                    originalChildren = originalMobileGroupChildren,
+                    networkTypeContainer = networkTypeContainer,
+                    signalGroupView = signalGroupView,
+                    originalTypeMarginStart = originalTypeMarginStart,
+                    originalTypeMarginEnd = originalTypeMarginEnd,
+                    iosTypeStartGapPx = iosTypeStartGapPx,
+                    style = style,
                 )
-                dataTypeId?.let { IconViewBinder.bind(dataTypeId, networkTypeView) }
-                val prevVis = networkTypeContainer.visibility
-                networkTypeContainer.visibility =
-                    if (dataTypeId != null) View.VISIBLE else View.GONE
-
-                if (prevVis != networkTypeContainer.visibility) {
-                    view.requestLayout()
-                }
             }
+
+            // Set the network type icon
+            combine(viewModel.networkTypeIcon, styleState) { dataTypeId, style ->
+                    dataTypeId to style
+                }
+                .observe(name = nameTag { "MobileIconBinderKairos.networkTypeIcon" }) {
+                    (dataTypeId, style) ->
+                    viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
+                        view,
+                        viewModel.subscriptionId,
+                        dataTypeId,
+                    )
+                    bindNetworkTypeView(
+                        networkTypeView,
+                        dataTypeId,
+                        style,
+                        iosNetworkTypeDrawable,
+                    )
+                    val prevVis = networkTypeContainer.visibility
+                    networkTypeContainer.visibility =
+                        if (dataTypeId != null) View.VISIBLE else View.GONE
+
+                    if (prevVis != networkTypeContainer.visibility) {
+                        view.requestLayout()
+                    }
+                }
 
             // Set the network type background and tint
             viewModel.networkTypeBackground.observe(

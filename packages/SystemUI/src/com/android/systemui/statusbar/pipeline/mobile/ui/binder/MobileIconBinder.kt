@@ -18,20 +18,35 @@ package com.android.systemui.statusbar.pipeline.mobile.ui.binder
 
 import android.annotation.ColorInt
 import android.content.res.ColorStateList
+import android.util.TypedValue
 import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import android.view.ViewGroup
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Space
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
+import com.android.settingslib.R as settingsLibR
 import com.android.settingslib.graph.SignalDrawable
+import com.android.systemui.common.shared.model.Icon
+import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.IosCellularDrawable
+import com.android.systemui.henshin.statusbar.IosCellularSpec
+import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
+import com.android.systemui.henshin.statusbar.IosNetworkTypeLabels
+import com.android.systemui.henshin.statusbar.StatusBarStyle
+import com.android.systemui.henshin.statusbar.iosShouldShowSosForSignal
+import com.android.systemui.henshin.statusbar.mobileGroupOrderForStyle
+import com.android.systemui.henshin.statusbar.mobileTypeMarginsForStyle
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
@@ -46,9 +61,124 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarV
 import com.android.systemui.util.kotlin.pairwiseBy
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 data class MobileIconColors(@ColorInt val tint: Int, @ColorInt val contrast: Int)
+
+private val iosNetworkTypeLabels =
+    IosNetworkTypeLabels(
+        twoGIcons =
+            intArrayOf(
+                settingsLibR.drawable.ic_g_mobiledata_updated,
+                settingsLibR.drawable.ic_g_mobiledata,
+                settingsLibR.drawable.ic_e_mobiledata_updated,
+                settingsLibR.drawable.ic_e_mobiledata,
+                settingsLibR.drawable.ic_1x_mobiledata_updated,
+                settingsLibR.drawable.ic_1x_mobiledata,
+            ),
+        threeGIcons =
+            intArrayOf(
+                settingsLibR.drawable.ic_3g_mobiledata_updated,
+                settingsLibR.drawable.ic_3g_mobiledata,
+                settingsLibR.drawable.ic_h_mobiledata_updated,
+                settingsLibR.drawable.ic_h_mobiledata,
+                settingsLibR.drawable.ic_h_plus_mobiledata_updated,
+                settingsLibR.drawable.ic_h_plus_mobiledata,
+            ),
+        lteIcons =
+            intArrayOf(
+                settingsLibR.drawable.ic_lte_mobiledata_updated,
+                settingsLibR.drawable.ic_lte_mobiledata,
+                settingsLibR.drawable.ic_4g_mobiledata_updated,
+                settingsLibR.drawable.ic_4g_mobiledata,
+                settingsLibR.drawable.ic_4g_lte_mobiledata_updated,
+                settingsLibR.drawable.ic_4g_lte_mobiledata,
+            ),
+        ltePlusIcons =
+            intArrayOf(
+                settingsLibR.drawable.ic_lte_plus_mobiledata_updated,
+                settingsLibR.drawable.ic_lte_plus_mobiledata,
+                settingsLibR.drawable.ic_4g_plus_mobiledata_updated,
+                settingsLibR.drawable.ic_4g_plus_mobiledata,
+                settingsLibR.drawable.ic_4g_lte_plus_mobiledata_updated,
+                settingsLibR.drawable.ic_4g_lte_plus_mobiledata,
+            ),
+        fiveGIcons =
+            intArrayOf(
+                settingsLibR.drawable.ic_5g_mobiledata_updated,
+                settingsLibR.drawable.ic_5g_mobiledata,
+                settingsLibR.drawable.ic_5g_e_mobiledata_updated,
+                settingsLibR.drawable.ic_5g_e_mobiledata,
+            ),
+        fiveGPlusIcons =
+            intArrayOf(
+                settingsLibR.drawable.ic_5g_plus_mobiledata_updated,
+                settingsLibR.drawable.ic_5g_plus_mobiledata,
+                settingsLibR.drawable.ic_5g_plus_mobiledata_default_updated,
+                settingsLibR.drawable.ic_5g_plus_mobiledata_default,
+            ),
+    )
+
+internal fun bindNetworkTypeView(
+    view: ImageView,
+    icon: Icon.Resource?,
+    style: StatusBarStyle,
+    iosDrawable: IosNetworkTypeDrawable,
+) {
+    if (icon == null) return
+    val label = if (style == StatusBarStyle.Ios) iosNetworkTypeLabels.labelFor(icon.resId) else null
+    if (label == null) {
+        IconViewBinder.bind(icon, view)
+    } else {
+        val widthChanged = iosDrawable.setLabel(label)
+        val alreadyBound = view.drawable === iosDrawable
+        view.setImageDrawable(iosDrawable)
+        if (!alreadyBound || widthChanged) {
+            view.requestLayout()
+        }
+        ContentDescriptionViewBinder.bind(icon.contentDescription, view)
+    }
+}
+
+internal fun arrangeMobileGroup(
+    mobileGroupView: ViewGroup,
+    originalChildren: List<View>,
+    networkTypeContainer: View,
+    signalGroupView: View,
+    originalTypeMarginStart: Int,
+    originalTypeMarginEnd: Int,
+    iosTypeStartGapPx: Int,
+    style: StatusBarStyle,
+) {
+    val (marginStart, marginEnd) =
+        mobileTypeMarginsForStyle(
+            originalStartPx = originalTypeMarginStart,
+            originalEndPx = originalTypeMarginEnd,
+            iosStartGapPx = iosTypeStartGapPx,
+            style = style,
+        )
+    val typeLp = networkTypeContainer.layoutParams as? MarginLayoutParams
+    if (typeLp != null && (typeLp.marginStart != marginStart || typeLp.marginEnd != marginEnd)) {
+        typeLp.marginStart = marginStart
+        typeLp.marginEnd = marginEnd
+        networkTypeContainer.layoutParams = typeLp
+    }
+
+    val desired =
+        mobileGroupOrderForStyle(
+            originalChildren,
+            networkTypeContainer,
+            signalGroupView,
+            style,
+        )
+    val unchanged =
+        desired.size == mobileGroupView.childCount &&
+            desired.indices.all { mobileGroupView.getChildAt(it) === desired[it] }
+    if (unchanged) return
+    mobileGroupView.removeAllViews()
+    desired.forEach { mobileGroupView.addView(it) }
+}
 
 object MobileIconBinder {
     /** Binds the view to the view-model, continuing to update the former based on the latter */
@@ -66,7 +196,30 @@ object MobileIconBinder {
         val networkTypeView = view.requireViewById<ImageView>(R.id.mobile_type)
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
+        val signalGroupView = iconView.parent as View
+        val originalMobileGroupChildren = mobileGroupView.children.toList()
+        val initialTypeLp = networkTypeContainer.layoutParams as? MarginLayoutParams
+        val originalTypeMarginStart =
+            if (NewStatusBarIcons.isEnabled) 0 else (initialTypeLp?.marginStart ?: 0)
+        val originalTypeMarginEnd =
+            if (NewStatusBarIcons.isEnabled) {
+                view.resources.getDimensionPixelSize(
+                    R.dimen.status_bar_mobile_type_container_margin_end
+                )
+            } else {
+                initialTypeLp?.marginEnd ?: 0
+            }
+        val iosTypeStartGapPx =
+            TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    4.5f,
+                    view.resources.displayMetrics,
+                )
+                .toInt()
         val mobileDrawable = SignalDrawable(view.context)
+        val iosCellularDrawable = IosCellularDrawable(view.context)
+        val iosNetworkTypeDrawable = IosNetworkTypeDrawable(view.context)
+        val iosSosDrawable = IosNetworkTypeDrawable(view.context).apply { setLabel("SOS") }
         val roamingView = view.requireViewById<ImageView>(R.id.mobile_roaming)
         val roamingSpace = view.requireViewById<Space>(R.id.mobile_roaming_space)
         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
@@ -129,10 +282,18 @@ object MobileIconBinder {
                         }
                     }
 
-                    // Set the icon for the triangle
+                    // Set the icon for the triangle (or "SOS" on iOS when emergency-only/no service)
                     launch {
-                        viewModel.icon
-                            .pairwiseBy(initialValue = null) { oldIcon, newIcon ->
+                        combine(
+                                viewModel.icon,
+                                viewModel.networkTypeIcon,
+                                HenshinStatusBarStyle.style,
+                            ) { icon, dataTypeId, style ->
+                                Triple(icon, dataTypeId != null, style)
+                            }
+                            .pairwiseBy(initialValue = null) { oldTriple, newTriple ->
+                                val oldIcon = oldTriple?.first
+                                val newIcon = newTriple.first
                                 // Make sure we requestLayout if the number of levels changes
                                 val shouldRequestLayout =
                                     when {
@@ -146,9 +307,15 @@ object MobileIconBinder {
                                         }
                                         else -> false
                                     }
-                                Pair(shouldRequestLayout, newIcon)
+                                Triple(
+                                    shouldRequestLayout,
+                                    newIcon,
+                                    newTriple.second to newTriple.third,
+                                )
                             }
-                            .collect { (shouldRequestLayout, newIcon) ->
+                            .collect { (shouldRequestLayout, newIcon, hasTypeAndStyle) ->
+                                val (hasNetworkType, style) = hasTypeAndStyle
+                                var drawableSwitched = false
                                 if (newIcon is SignalIconModel.CellularTypeIconModel) {
                                     val packedSignalDrawableState = newIcon.toSignalDrawableState()
                                     viewModel.verboseLogger
@@ -159,8 +326,26 @@ object MobileIconBinder {
                                             packedSignalDrawableState = packedSignalDrawableState,
                                             shouldRequestLayout = shouldRequestLayout,
                                         )
-                                    iconView.setImageDrawable(mobileDrawable)
-                                    mobileDrawable.level = packedSignalDrawableState
+                                    if (style == StatusBarStyle.Ios) {
+                                        mobileDrawable.level = packedSignalDrawableState
+                                        val spec =
+                                            IosCellularSpec.fromPackedState(
+                                                packedSignalDrawableState
+                                            )
+                                        if (iosShouldShowSosForSignal(spec, hasNetworkType)) {
+                                            drawableSwitched = iconView.drawable !== iosSosDrawable
+                                            iconView.setImageDrawable(iosSosDrawable)
+                                        } else {
+                                            drawableSwitched =
+                                                iconView.drawable !== iosCellularDrawable
+                                            iosCellularDrawable.setSpec(spec)
+                                            iconView.setImageDrawable(iosCellularDrawable)
+                                        }
+                                    } else {
+                                        drawableSwitched = iconView.drawable !== mobileDrawable
+                                        iconView.setImageDrawable(mobileDrawable)
+                                        mobileDrawable.level = packedSignalDrawableState
+                                    }
                                     viewModel.verboseLogger?.logBinderSignalIconResult(
                                         parentView = view,
                                         subId = viewModel.subscriptionId,
@@ -175,7 +360,7 @@ object MobileIconBinder {
                                     IconViewBinder.bind(newIcon.icon, iconView)
                                 }
 
-                                if (shouldRequestLayout) {
+                                if (shouldRequestLayout || drawableSwitched) {
                                     iconView.requestLayout()
                                 }
                             }
@@ -187,23 +372,49 @@ object MobileIconBinder {
                         }
                     }
 
+                    // Put the network type to the right of the bars on iOS
+                    launch {
+                        HenshinStatusBarStyle.style.collect { style ->
+                            arrangeMobileGroup(
+                                mobileGroupView = mobileGroupView,
+                                originalChildren = originalMobileGroupChildren,
+                                networkTypeContainer = networkTypeContainer,
+                                signalGroupView = signalGroupView,
+                                originalTypeMarginStart = originalTypeMarginStart,
+                                originalTypeMarginEnd = originalTypeMarginEnd,
+                                iosTypeStartGapPx = iosTypeStartGapPx,
+                                style = style,
+                            )
+                        }
+                    }
+
                     // Set the network type icon
                     launch {
-                        viewModel.networkTypeIcon.distinctUntilChanged().collect { dataTypeId ->
-                            viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
-                                view,
-                                viewModel.subscriptionId,
-                                dataTypeId,
-                            )
-                            dataTypeId?.let { IconViewBinder.bind(dataTypeId, networkTypeView) }
-                            val prevVis = networkTypeContainer.visibility
-                            networkTypeContainer.visibility =
-                                if (dataTypeId != null) VISIBLE else GONE
-
-                            if (prevVis != networkTypeContainer.visibility) {
-                                view.requestLayout()
+                        viewModel.networkTypeIcon
+                            .combine(HenshinStatusBarStyle.style) { dataTypeId, style ->
+                                dataTypeId to style
                             }
-                        }
+                            .distinctUntilChanged()
+                            .collect { (dataTypeId, style) ->
+                                viewModel.verboseLogger?.logBinderReceivedNetworkTypeIcon(
+                                    view,
+                                    viewModel.subscriptionId,
+                                    dataTypeId,
+                                )
+                                bindNetworkTypeView(
+                                    networkTypeView,
+                                    dataTypeId,
+                                    style,
+                                    iosNetworkTypeDrawable,
+                                )
+                                val prevVis = networkTypeContainer.visibility
+                                networkTypeContainer.visibility =
+                                    if (dataTypeId != null) VISIBLE else GONE
+
+                                if (prevVis != networkTypeContainer.visibility) {
+                                    view.requestLayout()
+                                }
+                            }
                     }
 
                     // Set the network type background

@@ -24,11 +24,17 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
+import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.IosWifiDrawable
+import com.android.systemui.henshin.statusbar.IosWifiIcons
+import com.android.systemui.henshin.statusbar.StatusBarStyle
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.StatusBarIconView
 import com.android.systemui.statusbar.StatusBarIconView.STATE_HIDDEN
+import com.android.systemui.statusbar.connectivity.WifiIcons
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewVisibilityHelper
 import com.android.systemui.statusbar.pipeline.wifi.ui.model.WifiIcon
@@ -36,6 +42,7 @@ import com.android.systemui.statusbar.pipeline.wifi.ui.viewmodel.LocationBasedWi
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -68,6 +75,9 @@ object WifiViewBinder {
 
         val iconTint: MutableStateFlow<Int> = MutableStateFlow(viewModel.defaultColor)
         val decorTint: MutableStateFlow<Int> = MutableStateFlow(viewModel.defaultColor)
+        val iosWifiIcons =
+            IosWifiIcons(WifiIcons.WIFI_FULL_ICONS, WifiIcons.WIFI_NO_INTERNET_ICONS)
+        val iosWifiDrawable by lazy(LazyThreadSafetyMode.NONE) { IosWifiDrawable(view.context) }
 
         var isCollecting: Boolean = false
 
@@ -93,10 +103,27 @@ object WifiViewBinder {
                 }
 
                 launch {
-                    viewModel.wifiIcon.collect { wifiIcon ->
+                    combine(viewModel.wifiIcon, HenshinStatusBarStyle.style) { wifiIcon, style ->
+                        wifiIcon to style
+                    }.collect { (wifiIcon, style) ->
                         view.isVisible = wifiIcon is WifiIcon.Visible
                         if (wifiIcon is WifiIcon.Visible) {
-                            IconViewBinder.bind(wifiIcon.icon, iconView)
+                            val iosSpec =
+                                if (style == StatusBarStyle.Ios) {
+                                    iosWifiIcons.specFor(wifiIcon.res)
+                                } else {
+                                    null
+                                }
+                            if (iosSpec != null) {
+                                ContentDescriptionViewBinder.bind(
+                                    wifiIcon.icon.contentDescription,
+                                    iconView,
+                                )
+                                iosWifiDrawable.setSpec(iosSpec)
+                                iconView.setImageDrawable(iosWifiDrawable)
+                            } else {
+                                IconViewBinder.bind(wifiIcon.icon, iconView)
+                            }
                         }
                     }
                 }

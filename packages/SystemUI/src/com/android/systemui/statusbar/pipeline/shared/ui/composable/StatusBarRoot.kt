@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.pipeline.shared.ui.composable
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Rect
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -24,6 +25,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.flags.Flags as ViewFlags
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,7 +88,10 @@ import com.android.systemui.headline.ui.compose.drawWithHeadlineScrim
 import com.android.systemui.headline.ui.viewmodel.HeadlineViewModel
 import com.android.systemui.henshin.statusbar.HenshinBatteryPill
 import com.android.systemui.henshin.statusbar.HenshinEndSideRow
+import com.android.systemui.henshin.statusbar.HenshinNoSimState
+import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
 import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.StatusBarStyle
 import com.android.systemui.henshin.statusbar.percentStyle
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.lifecycle.WindowLifecycleState
@@ -600,17 +606,85 @@ private fun addBatteryComposable(
                     rememberViewModel(traceName = "UnifiedBattery") {
                         statusBarViewModel.unifiedBatteryViewModel.create()
                     }
+                val style by
+                    statusBarViewModel.statusBarStyle.collectAsState(
+                        initial = StatusBarStyle.Henshin
+                    )
+                val look = remember(style) { StatusBarLook.of(style) }
+                val density = LocalDensity.current
+                val statusIcons = remember { phoneStatusBarView.requireViewById<View>(R.id.statusIcons) }
+                SideEffect {
+                    statusIcons.setPaddingRelative(
+                        statusIcons.paddingStart,
+                        statusIcons.paddingTop,
+                        with(density) { look.iconSpacingDp.dp.roundToPx() },
+                        statusIcons.paddingBottom,
+                    )
+                }
                 BatteryWithPercent(
                     modifier = Modifier.sysUiResTagContainer().wrapContentSize(),
                     viewModel = viewModel,
                     isDarkProvider = { statusBarViewModel.areaDark },
                     showPercent = viewModel.isBatteryPercentSettingEnabled,
+                    look = look,
                 )
             }
             setId(R.id.battery_composable_view)
         }
+    val sosComposeView =
+        ComposeView(phoneStatusBarView.context).apply {
+            setContent {
+                val style by
+                    statusBarViewModel.statusBarStyle.collectAsState(
+                        initial = StatusBarStyle.Henshin
+                    )
+                val noSim by HenshinNoSimState.showSos.collectAsState()
+                var sosBounds by remember { mutableStateOf(Rect()) }
+                if (style == StatusBarStyle.Ios && noSim) {
+                    val tintColor =
+                        if (statusBarViewModel.areaDark.isDarkTheme(sosBounds)) {
+                            android.graphics.Color.WHITE
+                        } else {
+                            android.graphics.Color.BLACK
+                        }
+                    AndroidView(
+                        factory = { ctx ->
+                            ImageView(ctx).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                adjustViewBounds = true
+                                setImageDrawable(
+                                    IosNetworkTypeDrawable(ctx).apply { setLabel("SOS") }
+                                )
+                                imageTintList = ColorStateList.valueOf(tintColor)
+                                contentDescription = "SOS"
+                            }
+                        },
+                        update = { imageView ->
+                            imageView.imageTintList = ColorStateList.valueOf(tintColor)
+                        },
+                        modifier =
+                            Modifier.height(12.dp)
+                                .padding(horizontal = 3.dp)
+                                .onLayoutRectChanged { relativeLayoutBounds ->
+                                    sosBounds =
+                                        with(relativeLayoutBounds.boundsInScreen) {
+                                            Rect(left, top, right, bottom)
+                                        }
+                                },
+                    )
+                }
+            }
+        }
     phoneStatusBarView.findViewById<ViewGroup>(R.id.system_icons).apply {
         addView(batteryComposeView, getChildCount() - 1)
+        addView(
+            sosComposeView,
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
     }
 }
 
@@ -628,7 +702,10 @@ private fun addEndSideComposable(
         ComposeView(phoneStatusBarView.context).apply {
             setContent {
                 val endSideWidth by rememberViewWidthAsState(endSideContainerView)
-                val style by statusBarViewModel.statusBarStyle.collectAsState()
+                val style by
+                    statusBarViewModel.statusBarStyle.collectAsState(
+                        initial = StatusBarStyle.Henshin
+                    )
                 val look = remember(style) { StatusBarLook.of(style) }
 
                 HenshinEndSideRow(
@@ -662,6 +739,7 @@ private fun addEndSideComposable(
                                 isDarkProvider = { statusBarViewModel.areaDark },
                                 modifier = Modifier.wrapContentSize(),
                                 showPercent = viewModel.isBatteryPercentSettingEnabled,
+                                look = look,
                             )
                         }
                     },

@@ -20,6 +20,7 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.henshin.statusbar.HenshinNoSimState
 import com.android.systemui.shade.carrier.ShadeCarrierGroupController
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.pipeline.mobile.StatusBarMobileIconKairos
@@ -58,6 +59,11 @@ constructor(
     override fun start() {
         if (StatusBarMobileIconKairos.isEnabled) return
         // Start notifying the icon controller of subscriptions
+        scope.launch {
+            mobileIconsViewModel.get().isNoSimFlow.collect { noSim ->
+                HenshinNoSimState.update(noSim)
+            }
+        }
         scope.launch {
             isCollecting = true
             combine(

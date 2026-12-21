@@ -18,10 +18,14 @@ package com.android.systemui.statusbar.pipeline.battery.ui.composable
 
 import android.graphics.Rect
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,12 +34,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_HEIGHT
+import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.iosBatteryTotalWidth
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.pipeline.battery.data.repository.BatteryRepository
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
@@ -48,6 +56,7 @@ fun BatteryWithPercent(
     modifier: Modifier = Modifier,
     showPercent: Boolean = true,
     showEstimate: Boolean = false,
+    look: StatusBarLook = StatusBarLook.Henshin,
 ) {
     val batteryHeight =
         with(LocalDensity.current) {
@@ -77,24 +86,49 @@ fun BatteryWithPercent(
         }
     }
 
+    val pillTint = if (isDarkProvider().isDarkTheme(bounds)) Color.White else Color.Black
+    val rowModifier =
+        if (look.batteryPill) {
+            modifier
+                .background(
+                    pillTint.copy(alpha = look.batteryPillAlpha),
+                    RoundedCornerShape(percent = 50),
+                )
+                .padding(horizontal = 5.dp, vertical = 1.dp)
+        } else {
+            modifier
+        }
+
     Row(
         modifier =
-            modifier.wrapContentWidth().onLayoutRectChanged { relativeLayoutBounds ->
+            rowModifier.wrapContentWidth().onLayoutRectChanged { relativeLayoutBounds ->
                 bounds =
                     with(relativeLayoutBounds.boundsInScreen) { Rect(left, top, right, bottom) }
             },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (viewModel.batteryIconStyle != BatteryRepository.ICON_STYLE_TEXT) {
+        if (look.batteryPercentInside) {
+            val iosHeight = batteryHeight * (IOS_BATTERY_HEIGHT / 13f)
+            val hasThreeDigitsAndAttr =
+                (viewModel.level ?: 0) >= 100 && viewModel.attribution != null
+            val iosWidth =
+                iosHeight * (iosBatteryTotalWidth(hasThreeDigitsAndAttr) / IOS_BATTERY_HEIGHT)
+            IosBattery(
+                viewModel = viewModel,
+                isDarkProvider = isDarkProvider,
+                modifier = Modifier.height(iosHeight).width(iosWidth),
+            )
+        } else if (viewModel.batteryIconStyle != BatteryRepository.ICON_STYLE_TEXT) {
             UnifiedBattery(
                 viewModel = viewModel,
                 isDarkProvider = isDarkProvider,
                 modifier = Modifier.height(batteryHeight).wrapContentWidth(),
+                look = look,
             )
         }
 
-        if (showPercent) {
+        if (showPercent && !look.batteryPercentInside) {
             viewModel.batteryPercent?.let {
                 BasicText(
                     text = it,
@@ -106,7 +140,7 @@ fun BatteryWithPercent(
             }
         }
 
-        if (showEstimate) {
+        if (showEstimate && !look.batteryPercentInside) {
             viewModel.batteryTimeRemainingEstimate?.let {
                 BasicText(
                     text = it,

@@ -30,15 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -60,6 +64,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastFirstOrNull
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_ATTR_SCALE
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_CORNER_RADIUS
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_HEIGHT
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_HORIZONTAL_MARGIN
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_INTER_GLYPH_PAD
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_NUB_GAP
+import com.android.systemui.henshin.statusbar.IOS_BATTERY_NUB_WIDTH
+import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.iosBatteryBodyWidth
+import com.android.systemui.henshin.statusbar.iosBatteryGlyphScale
+import com.android.systemui.henshin.statusbar.iosBatteryTotalWidth
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.pipeline.battery.data.repository.BatteryRepository
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
@@ -67,8 +82,163 @@ import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryFrame
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryGlyph
 import com.android.systemui.statusbar.pipeline.battery.shared.ui.PathSpec
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
+import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel.Companion.glyphRepresentation
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+/**
+ * A solid rounded-capsule iOS-style battery: the percent (and optional charging/power-save glyph)
+ * sits inside the pill, with dual-color clipping so digits stay crisp across the fill edge.
+ */
+@Composable
+fun IosBattery(
+    viewModel: BatteryViewModel,
+    isDarkProvider: () -> IsAreaDark,
+    modifier: Modifier = Modifier,
+) {
+    var bounds by remember { mutableStateOf(Rect()) }
+    val level = (viewModel.level ?: 0).coerceIn(0, 100)
+    val digits = viewModel.level?.glyphRepresentation() ?: emptyList()
+    val attribution = viewModel.attribution
+    val hasThreeDigitsAndAttr = level >= 100 && attribution != null
+    val bodyW = iosBatteryBodyWidth(hasThreeDigitsAndAttr)
+    val totalW = iosBatteryTotalWidth(hasThreeDigitsAndAttr)
+    val bodyPath =
+        remember(bodyW) {
+            Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = bodyW,
+                        bottom = IOS_BATTERY_HEIGHT,
+                        cornerRadius = CornerRadius(IOS_BATTERY_CORNER_RADIUS),
+                    )
+                )
+            }
+        }
+    val contentDescription = viewModel.contentDescription.load() ?: ""
+
+    Canvas(
+        modifier =
+            modifier.sysuiResTag(BatteryViewModel.TEST_TAG).onLayoutRectChanged {
+                relativeLayoutBounds ->
+                bounds =
+                    with(relativeLayoutBounds.boundsInScreen) { Rect(left, top, right, bottom) }
+            },
+        contentDescription = contentDescription,
+    ) {
+        val isDark = isDarkProvider().isDarkTheme(bounds)
+        val isCharging = attribution == BatteryGlyph.Bolt || attribution == BatteryGlyph.Defend
+        val isPowerSave = attribution == BatteryGlyph.Plus
+        val isCritical = !isCharging && !isPowerSave && level <= 20
+
+        val fillColor =
+            when {
+                isCharging -> if (isDark) IOS_GREEN_DARK else IOS_GREEN_LIGHT
+                isPowerSave -> if (isDark) IOS_YELLOW_DARK else IOS_YELLOW_LIGHT
+                isCritical -> if (isDark) IOS_RED_DARK else IOS_RED_LIGHT
+                isDark -> Color.White
+                else -> Color.Black
+            }
+        val trackColor =
+            when {
+                isCharging -> fillColor.copy(alpha = 0.42f)
+                isDark -> Color.White.copy(alpha = 0.35f)
+                else -> Color.Black.copy(alpha = 0.22f)
+            }
+        val glyphOnFill =
+            when {
+                isCharging || isCritical -> Color.White
+                isPowerSave -> Color.Black.copy(alpha = 0.88f)
+                isDark -> Color.Black.copy(alpha = 0.88f)
+                else -> Color.White
+            }
+        val glyphOnTrack =
+            when {
+                isCharging -> Color.White
+                isDark -> Color.White
+                else -> Color.Black
+            }
+        val nubColor =
+            when {
+                level >= 100 -> fillColor
+                isCharging -> fillColor.copy(alpha = 0.45f)
+                isDark -> Color.White.copy(alpha = 0.42f)
+                else -> Color.Black.copy(alpha = 0.35f)
+            }
+
+        val sx = size.width / totalW
+        val sy = size.height / IOS_BATTERY_HEIGHT
+
+        val items = buildList {
+            for (d in digits) add(d to 1f)
+            if (attribution != null) add(attribution to IOS_BATTERY_ATTR_SCALE)
+        }
+        val totalGlyphWidth =
+            if (items.isEmpty()) {
+                0f
+            } else {
+                items.fold(0f) { acc, (glyph, scaleFactor) ->
+                    acc + glyph.width * scaleFactor + IOS_BATTERY_INTER_GLYPH_PAD
+                } - IOS_BATTERY_INTER_GLYPH_PAD
+            }
+        val maxGlyphHeight = items.maxOfOrNull { (glyph, scaleFactor) -> glyph.height * scaleFactor } ?: 0f
+        val gscale =
+            iosBatteryGlyphScale(
+                glyphHeight = maxGlyphHeight,
+                totalWidth = totalGlyphWidth,
+                maxWidth = bodyW - IOS_BATTERY_HORIZONTAL_MARGIN * 2f,
+            )
+
+        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlyphs(color: Color) {
+            if (items.isEmpty() || totalGlyphWidth <= 0f) return
+            var x = bodyW / 2f - (totalGlyphWidth * gscale) / 2f
+            for ((glyph, scaleFactor) in items) {
+                val itemScale = gscale * scaleFactor
+                val y = IOS_BATTERY_HEIGHT / 2f - (glyph.height * itemScale) / 2f
+                translate(left = x, top = y) {
+                    scale(itemScale, pivot = Offset.Zero) {
+                        drawPath(glyph.path, color = color)
+                    }
+                }
+                x += (glyph.width * scaleFactor + IOS_BATTERY_INTER_GLYPH_PAD) * gscale
+            }
+        }
+
+        withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
+            // Detached rounded terminal nub.
+            drawRoundRect(
+                color = nubColor,
+                topLeft = Offset(bodyW + IOS_BATTERY_NUB_GAP, (IOS_BATTERY_HEIGHT - 4.2f) / 2f),
+                size = Size(IOS_BATTERY_NUB_WIDTH, 4.2f),
+                cornerRadius = CornerRadius(IOS_BATTERY_NUB_WIDTH / 2f),
+            )
+
+            // Clip inside the capsule so partial charge fills never bleed past the corners.
+            clipPath(bodyPath) {
+                drawRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(bodyW, IOS_BATTERY_HEIGHT),
+                )
+                drawGlyphs(glyphOnTrack)
+
+                if (level > 0) {
+                    val fillRight = bodyW * (level / 100f)
+                    clipRect(left = 0f, top = 0f, right = fillRight, bottom = IOS_BATTERY_HEIGHT) {
+                        drawRect(
+                            color = fillColor,
+                            topLeft = Offset.Zero,
+                            size = Size(bodyW, IOS_BATTERY_HEIGHT),
+                        )
+                        drawGlyphs(glyphOnFill)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Draws a battery directly on to a [Canvas]. The canvas is scaled to fill its container, and the
@@ -155,6 +325,12 @@ fun BatteryCanvas(
 
 // Experimentally-determined value
 private const val INTER_GLYPH_PADDING_PX = 0.8f
+private val IOS_GREEN_DARK = Color(0xFF30D158)
+private val IOS_GREEN_LIGHT = Color(0xFF34C759)
+private val IOS_YELLOW_DARK = Color(0xFFFFD60A)
+private val IOS_YELLOW_LIGHT = Color(0xFFFFCC00)
+private val IOS_RED_DARK = Color(0xFFFF453A)
+private val IOS_RED_LIGHT = Color(0xFFFF3B30)
 
 /** Calculate the right-edge of the clip for the fill-rect, based on a level of [0-100] */
 private fun Int.scaledLevel(): Float {
@@ -174,6 +350,7 @@ fun UnifiedBattery(
     viewModel: BatteryViewModel,
     isDarkProvider: () -> IsAreaDark,
     modifier: Modifier,
+    look: StatusBarLook = StatusBarLook.Henshin,
 ) {
     var bounds by remember { mutableStateOf(Rect()) }
 
@@ -187,11 +364,25 @@ fun UnifiedBattery(
 
     BatteryLayout(
         attribution = viewModel.attribution,
-        iconStyleProvider = { viewModel.batteryIconStyle },
+        iconStyleProvider = {
+            if (look.batteryPercentInside) {
+                BatteryRepository.ICON_STYLE_DEFAULT
+            } else {
+                viewModel.batteryIconStyle
+            }
+        },
         levelProvider = { viewModel.level },
-        showLevelProvider = { viewModel.isBatteryPercentInsideIconSettingEnabled },
+        showLevelProvider = {
+            look.batteryPercentInside || viewModel.isBatteryPercentInsideIconSettingEnabled
+        },
         isFullProvider = { viewModel.isFull },
-        glyphsProvider = { viewModel.glyphList },
+        glyphsProvider = {
+            if (look.batteryPercentInside) {
+                viewModel.level?.glyphRepresentation() ?: emptyList()
+            } else {
+                viewModel.glyphList
+            }
+        },
         colorsProvider = colorProvider,
         modifier =
             modifier.sysuiResTag(BatteryViewModel.TEST_TAG).onLayoutRectChanged {

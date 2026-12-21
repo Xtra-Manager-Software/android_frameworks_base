@@ -81,6 +81,13 @@ constructor(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), listOf())
 
+    /** True when no SIM/subscription is present and airplane mode is off. */
+    val isNoSimFlow: StateFlow<Boolean> =
+        combine(subscriptionIdsFlow, airplaneModeInteractor.isAirplaneMode) { subIds, isAirplane ->
+                subIds.isEmpty() && !isAirplane
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), false)
+
     val mobileSubViewModels: StateFlow<List<MobileIconViewModelCommon>> =
         subscriptionIdsFlow
             .map { ids -> ids.map { commonViewModelForSub(it) } }

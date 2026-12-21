@@ -17,8 +17,8 @@ class StatusBarLookTest {
     }
 
     @Test
-    fun theIosStyle_hasAPillAroundTheBattery() {
-        assertTrue(StatusBarLook.of(StatusBarStyle.Ios).batteryPill)
+    fun theIosStyle_drawsTheBatteryWithoutAnOuterPill() {
+        assertFalse(StatusBarLook.of(StatusBarStyle.Ios).batteryPill)
     }
 
     @Test
@@ -39,6 +39,13 @@ class StatusBarLookTest {
             StatusBarLook.of(StatusBarStyle.Ios).iconSpacingDp <
                 StatusBarLook.of(StatusBarStyle.Oem).iconSpacingDp
         )
+    }
+
+    @Test
+    fun onlyTheIosStyle_putsThePercentInsideTheBattery() {
+        assertTrue(StatusBarLook.of(StatusBarStyle.Ios).batteryPercentInside)
+        assertFalse(StatusBarLook.of(StatusBarStyle.Henshin).batteryPercentInside)
+        assertFalse(StatusBarLook.of(StatusBarStyle.Oem).batteryPercentInside)
     }
 
     @Test
