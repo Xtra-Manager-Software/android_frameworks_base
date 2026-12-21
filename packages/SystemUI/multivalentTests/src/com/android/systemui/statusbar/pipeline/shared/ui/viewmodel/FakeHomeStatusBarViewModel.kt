@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.henshin.statusbar.StatusBarStyle
+import com.android.systemui.henshin.statusbar.StatusBarTuning
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.statusbar.chips.mediaprojection.domain.model.MediaProjectionStopDialogModel
 import com.android.systemui.statusbar.chips.ui.model.MultipleOngoingActivityChipsModel
@@ -189,6 +190,8 @@ class FakeHomeStatusBarViewModel(
     override val isSignOutButtonVisible: Boolean = false
 
     override val statusBarStyle: Flow<StatusBarStyle> = MutableStateFlow(StatusBarStyle.Henshin)
+
+    override val statusBarTuning: Flow<StatusBarTuning> = MutableStateFlow(StatusBarTuning.Default)
 
     override fun onSignOut() {}
 }

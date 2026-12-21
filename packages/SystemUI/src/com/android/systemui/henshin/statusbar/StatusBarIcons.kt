@@ -24,6 +24,33 @@ object HenshinStatusBarStyle {
 }
 
 /**
+ * Process-wide snapshot of [StatusBarTuning] so legacy Java views (StatusBarWindowControllerImpl,
+ * HeadsUpManagerImpl) stay synchronized without constructor churn.
+ */
+object HenshinStatusBarTuningState {
+    private val mutableTuning = MutableStateFlow(StatusBarTuning.Default)
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<Runnable>()
+
+    val tuning: StateFlow<StatusBarTuning> = mutableTuning
+
+    fun update(next: StatusBarTuning) {
+        val clamped = next.clamped()
+        if (mutableTuning.value != clamped) {
+            mutableTuning.value = clamped
+            listeners.forEach { it.run() }
+        }
+    }
+
+    fun addListener(listener: Runnable) {
+        listeners.add(listener)
+    }
+
+    fun removeListener(listener: Runnable) {
+        listeners.remove(listener)
+    }
+}
+
+/**
  * Whether no cellular subscription is active while airplane mode is off (iOS shows "SOS" in place
  * of the missing cellular indicator).
  */

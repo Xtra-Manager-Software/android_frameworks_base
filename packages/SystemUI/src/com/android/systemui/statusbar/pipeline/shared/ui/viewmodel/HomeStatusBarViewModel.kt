@@ -31,6 +31,7 @@ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAw
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayId
 import com.android.systemui.henshin.statusbar.HenshinStatusBarRepository
 import com.android.systemui.henshin.statusbar.StatusBarStyle
+import com.android.systemui.henshin.statusbar.StatusBarTuning
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.Edge
@@ -265,6 +266,9 @@ interface HomeStatusBarViewModel : Activatable {
 
     /** The style of the status bar chosen in the settings. */
     val statusBarStyle: Flow<StatusBarStyle>
+
+    /** Device-agnostic layout, padding, spacing, and notification icon tuning. */
+    val statusBarTuning: Flow<StatusBarTuning>
 
     /** Notifies that the current user should be signed out. */
     fun onSignOut()
@@ -667,6 +671,8 @@ constructor(
             .hydratedStateOf(initialValue = false)
 
     override val statusBarStyle: Flow<StatusBarStyle> = henshinStatusBarRepository.style
+
+    override val statusBarTuning: Flow<StatusBarTuning> = henshinStatusBarRepository.tuning
 
     override fun onSignOut() {
         logger.d { "onSignOut" }
