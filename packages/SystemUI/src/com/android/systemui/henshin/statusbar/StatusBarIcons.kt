@@ -37,6 +37,39 @@ object HenshinNoSimState {
     }
 }
 
+/** Active cellular subscription IDs observed by the status bar for IMS/VoLTE registration. */
+object HenshinActiveSubs {
+    private val mutableSubIds = MutableStateFlow<List<Int>>(emptyList())
+
+    val subIds: StateFlow<List<Int>> = mutableSubIds
+
+    fun update(subIds: List<Int>) {
+        mutableSubIds.value = subIds
+    }
+}
+
+/** Whether any active subscription is registered for IMS voice over LTE or NR (VoLTE/VoNR). */
+object HenshinVolteState {
+    private val mutableVolteSubIds = MutableStateFlow<Set<Int>>(emptySet())
+    private val mutableIsVolteActive = MutableStateFlow(false)
+
+    val isVolteActive: StateFlow<Boolean> = mutableIsVolteActive
+
+    fun setRegistered(subId: Int, registered: Boolean) {
+        val next =
+            if (registered) mutableVolteSubIds.value + subId
+            else mutableVolteSubIds.value - subId
+        mutableVolteSubIds.value = next
+        mutableIsVolteActive.value = next.isNotEmpty()
+    }
+
+    fun retain(activeSubIds: Set<Int>) {
+        val next = mutableVolteSubIds.value.intersect(activeSubIds)
+        mutableVolteSubIds.value = next
+        mutableIsVolteActive.value = next.isNotEmpty()
+    }
+}
+
 /**
  * Maps the stock network type resources that iOS shows as short labels ("2G", "3G", "4G", "4G+",
  * "5G", "5G+"). Anything not listed keeps the stock icon.
@@ -99,6 +132,33 @@ const val IOS_BATTERY_INTER_GLYPH_PAD = 0.45f
 const val IOS_BATTERY_ATTR_SCALE = 0.86f
 const val IOS_BATTERY_MAX_GLYPH_HEIGHT = 7.6f
 const val IOS_BATTERY_HORIZONTAL_MARGIN = 1.6f
+
+/** Virtual coordinate constants shared by HenshinOS's tipless Liquid Capsule battery (B3). */
+const val HENSHIN_BATTERY_HEIGHT = 12.2f
+const val HENSHIN_BATTERY_CORNER_RADIUS = HENSHIN_BATTERY_HEIGHT / 2f
+
+/** Capsule width in virtual units for the three LineageOS battery percent modes. */
+fun henshinBatteryWidth(showInside: Boolean, hasThreeDigitsAndAttr: Boolean): Float =
+    when {
+        !showInside -> 22.5f
+        hasThreeDigitsAndAttr -> 28.5f
+        else -> 25.5f
+    }
+
+/**
+ * Leading bar offset in virtual units for [HenshinCellularDrawable] so the tucked upper-left
+ * network label ("2G".."5G+") never collides with the taller third and fourth signal bars.
+ */
+fun henshinCellularBarsLeft(label: String): Float =
+    when {
+        label.isEmpty() -> 0.2f
+        label.length >= 3 -> 4.8f
+        else -> 1.9f
+    }
+
+/** Total virtual width of [HenshinCellularDrawable] for a given tucked network label. */
+fun henshinCellularVirtualWidth(label: String): Float =
+    henshinCellularBarsLeft(label) + 15.8f
 
 /** Body width in virtual units; widens slightly for three digits paired with an attribution glyph. */
 fun iosBatteryBodyWidth(hasThreeDigitsAndAttribution: Boolean): Float =

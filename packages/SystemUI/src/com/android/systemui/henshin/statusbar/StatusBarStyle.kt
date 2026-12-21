@@ -11,11 +11,11 @@ package com.android.systemui.henshin.statusbar
  * the bar.
  */
 enum class StatusBarStyle(val value: Int) {
-    /** The default: one side for the time, one for the icons. */
+    /** HenshinOS signature style: rounded pebble-wedge signal with tucked label and Liquid Capsule battery. */
     Henshin(0),
-    /** Like iOS 27: the time on the left, thin text and a pill around the battery. */
+    /** Like iOS: solid capsule battery with internal percent and rounded ascending bars. */
     Ios(1),
-    /** Like the OEM stock of ColorOS 17: bold time, thick icons. */
+    /** Stock Android 17 appearance and default icon/clock placement. */
     Oem(2);
 
     companion object {

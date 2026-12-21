@@ -39,10 +39,13 @@ import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import com.android.systemui.henshin.statusbar.HENSHIN_BATTERY_HEIGHT
 import com.android.systemui.henshin.statusbar.IOS_BATTERY_HEIGHT
 import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.henshinBatteryWidth
 import com.android.systemui.henshin.statusbar.iosBatteryTotalWidth
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.pipeline.battery.data.repository.BatteryRepository
@@ -119,6 +122,21 @@ fun BatteryWithPercent(
                 isDarkProvider = isDarkProvider,
                 modifier = Modifier.height(iosHeight).width(iosWidth),
             )
+        } else if (look.henshinSignature) {
+            val showInside = viewModel.isBatteryPercentInsideIconSettingEnabled
+            val hHeight = batteryHeight * (HENSHIN_BATTERY_HEIGHT / 13f)
+            val hasThreeDigitsAndAttr =
+                (viewModel.level ?: 0) >= 100 && viewModel.attribution != null
+            val hWidth =
+                hHeight *
+                    (henshinBatteryWidth(showInside, hasThreeDigitsAndAttr) /
+                        HENSHIN_BATTERY_HEIGHT)
+            HenshinLiquidBattery(
+                viewModel = viewModel,
+                isDarkProvider = isDarkProvider,
+                showPercentInside = showInside,
+                modifier = Modifier.height(hHeight).width(hWidth),
+            )
         } else if (viewModel.batteryIconStyle != BatteryRepository.ICON_STYLE_TEXT) {
             UnifiedBattery(
                 viewModel = viewModel,
@@ -128,14 +146,23 @@ fun BatteryWithPercent(
             )
         }
 
-        if (showPercent && !look.batteryPercentInside) {
+        val showOutsidePercent =
+            showPercent &&
+                !look.batteryPercentInside &&
+                !(look.henshinSignature && viewModel.isBatteryPercentInsideIconSettingEnabled)
+        if (showOutsidePercent) {
             viewModel.batteryPercent?.let {
                 BasicText(
                     text = it,
                     color = colorProducer,
-                    style = textStyle,
+                    style =
+                        if (look.henshinSignature) {
+                            textStyle.copy(fontWeight = FontWeight(look.batteryPercentWeight))
+                        } else {
+                            textStyle
+                        },
                     maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
         }

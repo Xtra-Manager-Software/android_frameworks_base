@@ -24,8 +24,11 @@ class StatusBarLayoutTest {
     }
 
     @Test
-    fun theOemLayout_hasTheTimeInTheMiddle() {
-        assertEquals(ClockSide.Center, StatusBarLayout.of(StatusBarStyle.Oem).clockSide)
+    fun theOemLayout_matchesStockAndroidStartClock() {
+        val oem = StatusBarLayout.of(StatusBarStyle.Oem)
+        assertEquals(ClockSide.Start, oem.clockSide)
+        assertEquals(BatteryPlace.End, oem.batteryPlace)
+        assertEquals(4f, oem.sideInsetDp, 0.001f)
     }
 
     @Test
@@ -36,8 +39,8 @@ class StatusBarLayoutTest {
     }
 
     @Test
-    fun theOemLayout_hasTheMostInset() {
-        val oem = StatusBarLayout.of(StatusBarStyle.Oem).sideInsetDp
-        assertTrue(oem > StatusBarLayout.of(StatusBarStyle.Henshin).sideInsetDp)
+    fun theIosLayout_hasMoreInsetThanDefault() {
+        val ios = StatusBarLayout.of(StatusBarStyle.Ios).sideInsetDp
+        assertTrue(ios > StatusBarLayout.of(StatusBarStyle.Henshin).sideInsetDp)
     }
 }

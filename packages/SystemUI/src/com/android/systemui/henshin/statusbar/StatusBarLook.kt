@@ -27,10 +27,25 @@ data class StatusBarLook(
     val batteryPercentWeight: Int = 500,
     /** Whether the percent is drawn inside the battery icon, as on iOS. */
     val batteryPercentInside: Boolean = false,
+    /** Whether the HenshinOS signature drawables and Liquid Capsule battery are active. */
+    val henshinSignature: Boolean = false,
+    /** Whether the clock keeps the stock Android typography instead of overriding it. */
+    val useSystemClockDefaults: Boolean = false,
 ) {
     companion object {
-        /** The default of HenshinOS. */
-        val Henshin = StatusBarLook()
+        /** HenshinOS signature: fluid rounded icons and tipless Liquid Capsule battery. */
+        val Henshin =
+            StatusBarLook(
+                clockWeight = 500,
+                clockSizeSp = 15f,
+                clockLetterSpacingEm = -.01f,
+                iconSpacingDp = 5f,
+                batteryPill = false,
+                batteryPillAlpha = 0f,
+                batteryPercentWeight = 600,
+                batteryPercentInside = false,
+                henshinSignature = true,
+            )
 
         /** Like iOS 27: a semibold time, tight icons and a solid capsule battery. */
         val Ios =
@@ -45,13 +60,18 @@ data class StatusBarLook(
                 batteryPercentInside = true,
             )
 
-        /** Like the stock of the OEM (ColorOS 17): a bold, larger time and wider icons. */
+        /** Stock Android 17 defaults (displayed as "Android" in Settings). */
         val Oem =
             StatusBarLook(
-                clockWeight = 700,
-                clockSizeSp = 16f,
-                iconSpacingDp = 8f,
-                batteryPercentWeight = 700,
+                clockWeight = 400,
+                clockSizeSp = 14f,
+                clockLetterSpacingEm = 0f,
+                iconSpacingDp = 6f,
+                batteryPill = false,
+                batteryPillAlpha = 0f,
+                batteryPercentWeight = 400,
+                batteryPercentInside = false,
+                useSystemClockDefaults = true,
             )
 
         /** The look of [style]. */

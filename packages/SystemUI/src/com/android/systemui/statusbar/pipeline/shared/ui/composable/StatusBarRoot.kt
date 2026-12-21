@@ -19,6 +19,11 @@ package com.android.systemui.statusbar.pipeline.shared.ui.composable
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.telephony.ims.ImsMmTelManager
+import android.telephony.ims.ImsReasonInfo
+import android.telephony.ims.ImsRegistrationAttributes
+import android.telephony.ims.RegistrationManager
+import android.telephony.ims.stub.ImsRegistrationImplBase
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -86,10 +91,14 @@ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDispla
 import com.android.systemui.headline.ui.compose.Headline
 import com.android.systemui.headline.ui.compose.drawWithHeadlineScrim
 import com.android.systemui.headline.ui.viewmodel.HeadlineViewModel
+import com.android.systemui.henshin.statusbar.HenshinActiveSubs
 import com.android.systemui.henshin.statusbar.HenshinBatteryPill
 import com.android.systemui.henshin.statusbar.HenshinEndSideRow
 import com.android.systemui.henshin.statusbar.HenshinNoSimState
+import com.android.systemui.henshin.statusbar.HenshinVolteDrawable
+import com.android.systemui.henshin.statusbar.HenshinVolteState
 import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
+import com.android.systemui.henshin.statusbar.IosVolteDrawable
 import com.android.systemui.henshin.statusbar.StatusBarLook
 import com.android.systemui.henshin.statusbar.StatusBarStyle
 import com.android.systemui.henshin.statusbar.percentStyle
@@ -640,7 +649,7 @@ private fun addBatteryComposable(
                     )
                 val noSim by HenshinNoSimState.showSos.collectAsState()
                 var sosBounds by remember { mutableStateOf(Rect()) }
-                if (style == StatusBarStyle.Ios && noSim) {
+                if (style != StatusBarStyle.Oem && noSim) {
                     val tintColor =
                         if (statusBarViewModel.areaDark.isDarkTheme(sosBounds)) {
                             android.graphics.Color.WHITE
@@ -675,10 +684,116 @@ private fun addBatteryComposable(
                 }
             }
         }
+    val volteComposeView =
+        ComposeView(phoneStatusBarView.context).apply {
+            setContent {
+                val context = LocalContext.current
+                val style by
+                    statusBarViewModel.statusBarStyle.collectAsState(
+                        initial = StatusBarStyle.Henshin
+                    )
+                val noSim by HenshinNoSimState.showSos.collectAsState()
+                val activeSubIds by HenshinActiveSubs.subIds.collectAsState()
+                val isVolte by HenshinVolteState.isVolteActive.collectAsState()
+
+                DisposableEffect(activeSubIds) {
+                    HenshinVolteState.retain(activeSubIds.toSet())
+                    val callbacks =
+                        mutableListOf<Pair<ImsMmTelManager, RegistrationManager.RegistrationCallback>>()
+                    val executor = context.mainExecutor
+                    for (subId in activeSubIds) {
+                        try {
+                            val manager = ImsMmTelManager.createForSubscriptionId(subId)
+                            val callback =
+                                object : RegistrationManager.RegistrationCallback() {
+                                    override fun onRegistered(
+                                        attributes: ImsRegistrationAttributes
+                                    ) {
+                                        val tech = attributes.registrationTechnology
+                                        val overCellular =
+                                            tech == ImsRegistrationImplBase.REGISTRATION_TECH_LTE ||
+                                                tech == ImsRegistrationImplBase.REGISTRATION_TECH_NR
+                                        HenshinVolteState.setRegistered(subId, overCellular)
+                                    }
+
+                                    override fun onUnregistered(info: ImsReasonInfo) {
+                                        HenshinVolteState.setRegistered(subId, false)
+                                    }
+                                }
+                            manager.registerImsRegistrationCallback(executor, callback)
+                            callbacks.add(manager to callback)
+                        } catch (_: Throwable) {
+                            HenshinVolteState.setRegistered(subId, false)
+                        }
+                    }
+                    onDispose {
+                        callbacks.forEach { (manager, callback) ->
+                            try {
+                                manager.unregisterImsRegistrationCallback(callback)
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                }
+
+                var volteBounds by remember { mutableStateOf(Rect()) }
+                if (style != StatusBarStyle.Oem && isVolte && !noSim) {
+                    val tintColor =
+                        if (statusBarViewModel.areaDark.isDarkTheme(volteBounds)) {
+                            android.graphics.Color.WHITE
+                        } else {
+                            android.graphics.Color.BLACK
+                        }
+                    val isHenshin = style == StatusBarStyle.Henshin
+                    AndroidView(
+                        factory = { ctx ->
+                            ImageView(ctx).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                adjustViewBounds = true
+                                tag = isHenshin
+                                setImageDrawable(
+                                    if (isHenshin) HenshinVolteDrawable(ctx)
+                                    else IosVolteDrawable(ctx)
+                                )
+                                imageTintList = ColorStateList.valueOf(tintColor)
+                                contentDescription = "VoLTE"
+                            }
+                        },
+                        update = { imageView ->
+                            if (imageView.tag != isHenshin) {
+                                imageView.tag = isHenshin
+                                imageView.setImageDrawable(
+                                    if (isHenshin) HenshinVolteDrawable(imageView.context)
+                                    else IosVolteDrawable(imageView.context)
+                                )
+                                imageView.requestLayout()
+                            }
+                            imageView.imageTintList = ColorStateList.valueOf(tintColor)
+                        },
+                        modifier =
+                            Modifier.height(12.dp)
+                                .padding(horizontal = 3.dp)
+                                .onLayoutRectChanged { relativeLayoutBounds ->
+                                    volteBounds =
+                                        with(relativeLayoutBounds.boundsInScreen) {
+                                            Rect(left, top, right, bottom)
+                                        }
+                                },
+                    )
+                }
+            }
+        }
     phoneStatusBarView.findViewById<ViewGroup>(R.id.system_icons).apply {
         addView(batteryComposeView, getChildCount() - 1)
         addView(
             sosComposeView,
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        addView(
+            volteComposeView,
             0,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,

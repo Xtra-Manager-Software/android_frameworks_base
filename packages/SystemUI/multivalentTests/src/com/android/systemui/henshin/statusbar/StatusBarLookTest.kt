@@ -12,37 +12,46 @@ import org.junit.Test
 
 class StatusBarLookTest {
     @Test
-    fun theHenshinStyle_isThePlainLook() {
-        assertEquals(StatusBarLook.Henshin, StatusBarLook.of(StatusBarStyle.Henshin))
+    fun theHenshinStyle_usesSignatureFluidLook() {
+        val henshin = StatusBarLook.of(StatusBarStyle.Henshin)
+        assertEquals(StatusBarLook.Henshin, henshin)
+        assertTrue(henshin.henshinSignature)
+        assertFalse(henshin.batteryPercentInside)
+        assertFalse(henshin.batteryPill)
+        assertFalse(henshin.useSystemClockDefaults)
     }
 
     @Test
     fun theIosStyle_drawsTheBatteryWithoutAnOuterPill() {
-        assertFalse(StatusBarLook.of(StatusBarStyle.Ios).batteryPill)
+        val ios = StatusBarLook.of(StatusBarStyle.Ios)
+        assertFalse(ios.batteryPill)
+        assertFalse(ios.henshinSignature)
+        assertFalse(ios.useSystemClockDefaults)
     }
 
     @Test
-    fun theOemStyle_hasNoPill() {
-        assertFalse(StatusBarLook.of(StatusBarStyle.Oem).batteryPill)
-    }
-
-    @Test
-    fun theOemClock_isBolderAndLargerThanTheHenshinOne() {
+    fun theOemStyle_usesStockAndroidDefaults() {
         val oem = StatusBarLook.of(StatusBarStyle.Oem)
-        assertTrue(oem.clockWeight > StatusBarLook.Henshin.clockWeight)
-        assertTrue(oem.clockSizeSp > StatusBarLook.Henshin.clockSizeSp)
+        assertFalse(oem.batteryPill)
+        assertFalse(oem.henshinSignature)
+        assertFalse(oem.batteryPercentInside)
+        assertTrue(oem.useSystemClockDefaults)
     }
 
     @Test
-    fun theIosIcons_areTighterThanTheOemOnes() {
+    fun theIosIcons_areTighterThanHenshinAndAndroid() {
         assertTrue(
             StatusBarLook.of(StatusBarStyle.Ios).iconSpacingDp <
+                StatusBarLook.of(StatusBarStyle.Henshin).iconSpacingDp
+        )
+        assertTrue(
+            StatusBarLook.of(StatusBarStyle.Henshin).iconSpacingDp <
                 StatusBarLook.of(StatusBarStyle.Oem).iconSpacingDp
         )
     }
 
     @Test
-    fun onlyTheIosStyle_putsThePercentInsideTheBattery() {
+    fun onlyTheIosStyle_locksPercentInsideTheBattery() {
         assertTrue(StatusBarLook.of(StatusBarStyle.Ios).batteryPercentInside)
         assertFalse(StatusBarLook.of(StatusBarStyle.Henshin).batteryPercentInside)
         assertFalse(StatusBarLook.of(StatusBarStyle.Oem).batteryPercentInside)

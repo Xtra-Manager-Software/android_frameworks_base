@@ -237,6 +237,43 @@ class StatusBarIconsTest {
         }
     }
 
+    @Test
+    fun henshinBatteryWidth_expandsOnlyForInsidePercentAndThreeDigitsWithAttr() {
+        assertEquals(22.5f, henshinBatteryWidth(showInside = false, hasThreeDigitsAndAttr = false), 0.001f)
+        assertEquals(22.5f, henshinBatteryWidth(showInside = false, hasThreeDigitsAndAttr = true), 0.001f)
+        assertEquals(25.5f, henshinBatteryWidth(showInside = true, hasThreeDigitsAndAttr = false), 0.001f)
+        assertEquals(28.5f, henshinBatteryWidth(showInside = true, hasThreeDigitsAndAttr = true), 0.001f)
+    }
+
+    @Test
+    fun henshinCellularWidth_expandsForLongPlusLabels() {
+        assertTrue(henshinCellularVirtualWidth("") < henshinCellularVirtualWidth("5G"))
+        assertTrue(henshinCellularVirtualWidth("5G") < henshinCellularVirtualWidth("5G+"))
+        assertEquals(henshinCellularBarsLeft("4G+"), henshinCellularBarsLeft("5G+"), 0.001f)
+        assertTrue(henshinCellularBarsLeft("5G") >= 1.9f)
+        assertTrue(henshinCellularBarsLeft("5G+") >= 4.8f)
+    }
+
+    @Test
+    fun henshinVolteState_tracksActiveSubscriptionsAndRetains() {
+        try {
+            HenshinVolteState.retain(emptySet())
+            assertFalse(HenshinVolteState.isVolteActive.value)
+
+            HenshinVolteState.setRegistered(1, true)
+            assertTrue(HenshinVolteState.isVolteActive.value)
+
+            HenshinVolteState.retain(setOf(2))
+            assertFalse(HenshinVolteState.isVolteActive.value)
+
+            HenshinVolteState.setRegistered(2, true)
+            HenshinVolteState.setRegistered(2, false)
+            assertFalse(HenshinVolteState.isVolteActive.value)
+        } finally {
+            HenshinVolteState.retain(emptySet())
+        }
+    }
+
     private fun packed(level: Int, numLevels: Int): Int =
         (level and 0xff) or ((numLevels and 0xff) shl 8)
 }

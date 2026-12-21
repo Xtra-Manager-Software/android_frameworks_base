@@ -38,6 +38,7 @@ import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.henshin.statusbar.HenshinCellularDrawable
 import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
 import com.android.systemui.henshin.statusbar.IosCellularDrawable
 import com.android.systemui.henshin.statusbar.IosCellularSpec
@@ -66,7 +67,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 data class MobileIconColors(@ColorInt val tint: Int, @ColorInt val contrast: Int)
 
-private val iosNetworkTypeLabels =
+internal val iosNetworkTypeLabels =
     IosNetworkTypeLabels(
         twoGIcons =
             intArrayOf(
@@ -217,6 +218,7 @@ object MobileIconBinder {
                 )
                 .toInt()
         val mobileDrawable = SignalDrawable(view.context)
+        val henshinCellularDrawable = HenshinCellularDrawable(view.context)
         val iosCellularDrawable = IosCellularDrawable(view.context)
         val iosNetworkTypeDrawable = IosNetworkTypeDrawable(view.context)
         val iosSosDrawable = IosNetworkTypeDrawable(view.context).apply { setLabel("SOS") }
@@ -282,14 +284,14 @@ object MobileIconBinder {
                         }
                     }
 
-                    // Set the icon for the triangle (or "SOS" on iOS when emergency-only/no service)
+                    // Set the icon for the triangle (or custom Henshin/iOS drawables and SOS)
                     launch {
                         combine(
                                 viewModel.icon,
                                 viewModel.networkTypeIcon,
                                 HenshinStatusBarStyle.style,
                             ) { icon, dataTypeId, style ->
-                                Triple(icon, dataTypeId != null, style)
+                                Triple(icon, dataTypeId, style)
                             }
                             .pairwiseBy(initialValue = null) { oldTriple, newTriple ->
                                 val oldIcon = oldTriple?.first
@@ -313,8 +315,9 @@ object MobileIconBinder {
                                     newTriple.second to newTriple.third,
                                 )
                             }
-                            .collect { (shouldRequestLayout, newIcon, hasTypeAndStyle) ->
-                                val (hasNetworkType, style) = hasTypeAndStyle
+                            .collect { (shouldRequestLayout, newIcon, typeAndStyle) ->
+                                val (dataTypeId, style) = typeAndStyle
+                                val hasNetworkType = dataTypeId != null
                                 var drawableSwitched = false
                                 if (newIcon is SignalIconModel.CellularTypeIconModel) {
                                     val packedSignalDrawableState = newIcon.toSignalDrawableState()
@@ -340,6 +343,28 @@ object MobileIconBinder {
                                                 iconView.drawable !== iosCellularDrawable
                                             iosCellularDrawable.setSpec(spec)
                                             iconView.setImageDrawable(iosCellularDrawable)
+                                        }
+                                    } else if (style == StatusBarStyle.Henshin) {
+                                        mobileDrawable.level = packedSignalDrawableState
+                                        val spec =
+                                            IosCellularSpec.fromPackedState(
+                                                packedSignalDrawableState
+                                            )
+                                        val tuckedLabel =
+                                            dataTypeId?.let {
+                                                iosNetworkTypeLabels.labelFor(it.resId)
+                                            } ?: ""
+                                        if (iosShouldShowSosForSignal(spec, hasNetworkType)) {
+                                            drawableSwitched = iconView.drawable !== iosSosDrawable
+                                            iconView.setImageDrawable(iosSosDrawable)
+                                        } else {
+                                            val widthChanged =
+                                                henshinCellularDrawable.setLabel(tuckedLabel)
+                                            drawableSwitched =
+                                                iconView.drawable !== henshinCellularDrawable ||
+                                                    widthChanged
+                                            henshinCellularDrawable.setSpec(spec)
+                                            iconView.setImageDrawable(henshinCellularDrawable)
                                         }
                                     } else {
                                         drawableSwitched = iconView.drawable !== mobileDrawable
@@ -407,9 +432,13 @@ object MobileIconBinder {
                                     style,
                                     iosNetworkTypeDrawable,
                                 )
+                                val tuckedInHenshin =
+                                    style == StatusBarStyle.Henshin &&
+                                        dataTypeId != null &&
+                                        iosNetworkTypeLabels.labelFor(dataTypeId.resId) != null
                                 val prevVis = networkTypeContainer.visibility
                                 networkTypeContainer.visibility =
-                                    if (dataTypeId != null) VISIBLE else GONE
+                                    if (dataTypeId != null && !tuckedInHenshin) VISIBLE else GONE
 
                                 if (prevVis != networkTypeContainer.visibility) {
                                     view.requestLayout()

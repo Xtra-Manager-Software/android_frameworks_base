@@ -27,6 +27,7 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.HenshinWifiDrawable
 import com.android.systemui.henshin.statusbar.IosWifiDrawable
 import com.android.systemui.henshin.statusbar.IosWifiIcons
 import com.android.systemui.henshin.statusbar.StatusBarStyle
@@ -78,6 +79,9 @@ object WifiViewBinder {
         val iosWifiIcons =
             IosWifiIcons(WifiIcons.WIFI_FULL_ICONS, WifiIcons.WIFI_NO_INTERNET_ICONS)
         val iosWifiDrawable by lazy(LazyThreadSafetyMode.NONE) { IosWifiDrawable(view.context) }
+        val henshinWifiDrawable by lazy(LazyThreadSafetyMode.NONE) {
+            HenshinWifiDrawable(view.context)
+        }
 
         var isCollecting: Boolean = false
 
@@ -108,19 +112,26 @@ object WifiViewBinder {
                     }.collect { (wifiIcon, style) ->
                         view.isVisible = wifiIcon is WifiIcon.Visible
                         if (wifiIcon is WifiIcon.Visible) {
-                            val iosSpec =
-                                if (style == StatusBarStyle.Ios) {
+                            val customSpec =
+                                if (style == StatusBarStyle.Ios || style == StatusBarStyle.Henshin) {
                                     iosWifiIcons.specFor(wifiIcon.res)
                                 } else {
                                     null
                                 }
-                            if (iosSpec != null) {
+                            if (customSpec != null && style == StatusBarStyle.Ios) {
                                 ContentDescriptionViewBinder.bind(
                                     wifiIcon.icon.contentDescription,
                                     iconView,
                                 )
-                                iosWifiDrawable.setSpec(iosSpec)
+                                iosWifiDrawable.setSpec(customSpec)
                                 iconView.setImageDrawable(iosWifiDrawable)
+                            } else if (customSpec != null && style == StatusBarStyle.Henshin) {
+                                ContentDescriptionViewBinder.bind(
+                                    wifiIcon.icon.contentDescription,
+                                    iconView,
+                                )
+                                henshinWifiDrawable.setSpec(customSpec)
+                                iconView.setImageDrawable(henshinWifiDrawable)
                             } else {
                                 IconViewBinder.bind(wifiIcon.icon, iconView)
                             }

@@ -29,6 +29,7 @@ import androidx.core.view.children
 import androidx.core.view.isVisible
 import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.common.ui.binder.IconViewBinder
+import com.android.systemui.henshin.statusbar.HenshinCellularDrawable
 import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
 import com.android.systemui.henshin.statusbar.IosCellularDrawable
 import com.android.systemui.henshin.statusbar.IosCellularSpec
@@ -172,6 +173,7 @@ object MobileIconBinderKairos {
                     view.resources.displayMetrics,
                 )
                 .toInt()
+        val henshinCellularDrawable = HenshinCellularDrawable(view.context)
         val iosCellularDrawable = IosCellularDrawable(view.context)
         val iosNetworkTypeDrawable = IosNetworkTypeDrawable(view.context)
         val iosSosDrawable = IosNetworkTypeDrawable(view.context).apply { setLabel("SOS") }
@@ -236,16 +238,17 @@ object MobileIconBinderKairos {
                 view.requestLayout()
             }
 
-            // Set the icon for the triangle (or "SOS" on iOS when emergency-only/no service)
+            // Set the icon for the triangle (or custom Henshin/iOS drawables and SOS)
             combine(
                     viewModel.icon.pairwise(initialPreviousValue = null),
                     viewModel.networkTypeIcon,
                     styleState,
                 ) { (oldIcon, newIcon), dataTypeId, style ->
-                    Triple(oldIcon to newIcon, dataTypeId != null, style)
+                    Triple(oldIcon to newIcon, dataTypeId, style)
                 }
                 .observe(name = nameTag { "MobileIconBinderKairos.setIcon" }) {
-                    (iconPair, hasNetworkType, style) ->
+                    (iconPair, dataTypeId, style) ->
+                    val hasNetworkType = dataTypeId != null
                     val (oldIcon, newIcon) = iconPair
                     val shouldRequestLayout =
                         when {
@@ -279,6 +282,21 @@ object MobileIconBinderKairos {
                                 drawableSwitched = iconView.drawable !== iosCellularDrawable
                                 iosCellularDrawable.setSpec(spec)
                                 iconView.setImageDrawable(iosCellularDrawable)
+                            }
+                        } else if (style == StatusBarStyle.Henshin) {
+                            mobileDrawable.level = packedSignalDrawableState
+                            val spec = IosCellularSpec.fromPackedState(packedSignalDrawableState)
+                            val tuckedLabel =
+                                dataTypeId?.let { iosNetworkTypeLabels.labelFor(it.resId) } ?: ""
+                            if (iosShouldShowSosForSignal(spec, hasNetworkType)) {
+                                drawableSwitched = iconView.drawable !== iosSosDrawable
+                                iconView.setImageDrawable(iosSosDrawable)
+                            } else {
+                                val widthChanged = henshinCellularDrawable.setLabel(tuckedLabel)
+                                drawableSwitched =
+                                    iconView.drawable !== henshinCellularDrawable || widthChanged
+                                henshinCellularDrawable.setSpec(spec)
+                                iconView.setImageDrawable(henshinCellularDrawable)
                             }
                         } else {
                             drawableSwitched = iconView.drawable !== mobileDrawable
@@ -340,9 +358,13 @@ object MobileIconBinderKairos {
                         style,
                         iosNetworkTypeDrawable,
                     )
+                    val tuckedInHenshin =
+                        style == StatusBarStyle.Henshin &&
+                            dataTypeId != null &&
+                            iosNetworkTypeLabels.labelFor(dataTypeId.resId) != null
                     val prevVis = networkTypeContainer.visibility
                     networkTypeContainer.visibility =
-                        if (dataTypeId != null) View.VISIBLE else View.GONE
+                        if (dataTypeId != null && !tuckedInHenshin) View.VISIBLE else View.GONE
 
                     if (prevVis != networkTypeContainer.visibility) {
                         view.requestLayout()

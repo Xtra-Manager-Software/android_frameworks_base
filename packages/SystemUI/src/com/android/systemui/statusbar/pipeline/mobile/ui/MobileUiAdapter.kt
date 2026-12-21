@@ -20,6 +20,7 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.henshin.statusbar.HenshinActiveSubs
 import com.android.systemui.henshin.statusbar.HenshinNoSimState
 import com.android.systemui.shade.carrier.ShadeCarrierGroupController
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
@@ -72,6 +73,7 @@ constructor(
                     ::Pair,
                 )
                 .collectLatest { (subIds, isStackable) ->
+                    HenshinActiveSubs.update(subIds)
                     logger.logUiAdapterSubIdsSentToIconController(subIds, isStackable)
                     lastValue = subIds
                     if (isStackable) {

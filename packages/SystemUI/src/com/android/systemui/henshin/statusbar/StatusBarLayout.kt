@@ -41,7 +41,11 @@ data class StatusBarLayout(
                         sideInsetDp = 6f,
                     )
                 StatusBarStyle.Oem ->
-                    StatusBarLayout(clockSide = ClockSide.Center, sideInsetDp = 8f)
+                    StatusBarLayout(
+                        clockSide = ClockSide.Start,
+                        batteryPlace = BatteryPlace.End,
+                        sideInsetDp = 4f,
+                    )
             }
     }
 }

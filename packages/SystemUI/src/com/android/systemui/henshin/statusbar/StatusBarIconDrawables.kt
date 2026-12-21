@@ -317,3 +317,264 @@ class IosNetworkTypeDrawable(context: Context) : TintDrawable(context, 15.5f, VI
         private const val MIN_VIRTUAL_WIDTH = 10f
     }
 }
+
+/**
+ * HenshinOS signature cellular indicator: four plump rounded pebble-wedge bars with a micro-bold
+ * network label ("2G".."5G+") tucked into the upper-left pocket above the shorter bars.
+ */
+class HenshinCellularDrawable(context: Context) : TintDrawable(context, 16f, VIRTUAL_HEIGHT) {
+    private val density = context.resources.displayMetrics.density
+    private var spec = IosCellularSpec(filledBars = 0)
+    private var label = ""
+    private var virtualWidth = henshinCellularVirtualWidth("")
+    private val rect = RectF()
+    private val labelTypeface = Typeface.create(Typeface.DEFAULT, 700, false)
+    private val labelPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            typeface = labelTypeface
+            textSize = LABEL_TEXT_SIZE
+            textAlign = Paint.Align.LEFT
+            letterSpacing = -0.02f
+        }
+
+    override fun getIntrinsicWidth(): Int =
+        (virtualWidth * density).roundToInt().coerceAtLeast(1)
+
+    override fun getIntrinsicHeight(): Int =
+        (VIRTUAL_HEIGHT * density).roundToInt().coerceAtLeast(1)
+
+    fun setSpec(newSpec: IosCellularSpec) {
+        if (spec != newSpec) {
+            spec = newSpec
+            invalidateSelf()
+        }
+    }
+
+    /** Updates the tucked network label; returns true if the drawable width changed. */
+    fun setLabel(newLabel: String): Boolean {
+        if (label == newLabel) return false
+        label = newLabel
+        val prevWidth = virtualWidth
+        virtualWidth = henshinCellularVirtualWidth(newLabel)
+        invalidateSelf()
+        return kotlin.math.abs(prevWidth - virtualWidth) > 0.05f
+    }
+
+    override fun draw(canvas: Canvas) {
+        val bounds = bounds
+        if (bounds.isEmpty) return
+
+        canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / virtualWidth, bounds.height() / VIRTUAL_HEIGHT)
+
+        if (spec.carrierChange) {
+            drawCarrierChange(canvas)
+        } else {
+            drawBars(canvas)
+            drawLabel(canvas)
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawBars(canvas: Canvas) {
+        val barWidth = 2.65f
+        val step = 4.2f
+        val left = henshinCellularBarsLeft(label)
+        val bottom = 11.75f
+        val heights = floatArrayOf(3.8f, 6.0f, 8.6f, 11.2f)
+
+        for (index in 0 until 4) {
+            val h = heights[index]
+            val p = paintFor(if (index < spec.filledBars) 1f else 0.28f)
+            p.style = Paint.Style.FILL
+            rect.set(left + index * step, bottom - h, left + index * step + barWidth, bottom)
+            canvas.drawRoundRect(rect, barWidth / 2f, barWidth / 2f, p)
+        }
+    }
+
+    private fun drawLabel(canvas: Canvas) {
+        if (label.isEmpty()) return
+        val p = paintFor(1f)
+        labelPaint.color = p.color
+        labelPaint.alpha = p.alpha
+        labelPaint.colorFilter = p.colorFilter
+        canvas.drawText(label, 0.0f, LABEL_BASELINE_Y, labelPaint)
+    }
+
+    private fun drawCarrierChange(canvas: Canvas) {
+        val startX = virtualWidth / 2f - 4f
+        val cy = 8f
+        for (i in 0 until 3) {
+            val p = paintFor(if (i == 0) 0.95f else 0.32f)
+            p.style = Paint.Style.FILL
+            canvas.drawCircle(startX + i * 4f, cy, 1.35f, p)
+        }
+    }
+
+    private companion object {
+        private const val VIRTUAL_HEIGHT = 12f
+        private const val LABEL_TEXT_SIZE = 5.1f
+        private const val LABEL_BASELINE_Y = 4.3f
+    }
+}
+
+/** HenshinOS signature Wi-Fi indicator: lush thick round-capped arcs paired with a soft dot. */
+class HenshinWifiDrawable(context: Context) : TintDrawable(context, 16.2f, 12f) {
+    private var spec = IosWifiSpec(level = 0)
+    private val arcRect = RectF()
+
+    fun setSpec(newSpec: IosWifiSpec) {
+        if (spec != newSpec) {
+            spec = newSpec
+            invalidateSelf()
+        }
+    }
+
+    override fun draw(canvas: Canvas) {
+        val bounds = bounds
+        if (bounds.isEmpty) return
+
+        canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / 16.2f, bounds.height() / 12f)
+
+        val compact = spec.noInternet
+        val centerX = if (compact) 6.6f else 8.1f
+        val centerY = 10.5f
+        val radii =
+            if (compact) {
+                floatArrayOf(7.1f, 4.9f, 2.75f)
+            } else {
+                floatArrayOf(9.0f, 6.2f, 3.45f)
+            }
+        val stroke = if (compact) 1.95f else 2.25f
+        val activeElements = spec.activeElements
+
+        for (index in radii.indices) {
+            val threshold = 4 - index
+            val r = radii[index]
+            val alpha = if (activeElements >= threshold) 1f else 0.28f
+            paintFor(alpha).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeWidth = stroke
+            }
+            arcRect.set(centerX - r, centerY - r, centerX + r, centerY + r)
+            canvas.drawArc(arcRect, 224f, 92f, false, paint)
+        }
+
+        paintFor(if (activeElements >= 1) 1f else 0.28f).style = Paint.Style.FILL
+        canvas.drawCircle(centerX, centerY, 1.45f, paint)
+
+        if (compact) {
+            val ex = 14.2f
+            paintFor(1f).style = Paint.Style.FILL
+            arcRect.set(ex - 0.85f, 1.8f, ex + 0.85f, 7.1f)
+            canvas.drawRoundRect(arcRect, 0.85f, 0.85f, paint)
+            canvas.drawCircle(ex, 9.25f, 0.98f, paint)
+        }
+
+        canvas.restore()
+    }
+}
+
+/**
+ * HenshinOS custom VoLTE badge: a sleek soft rounded capsule with a subtle translucent bed,
+ * thin rim, and bold single-line "VoLTE" matching the Liquid Capsule aesthetic.
+ */
+class HenshinVolteDrawable(context: Context) : TintDrawable(context, VIRTUAL_WIDTH, VIRTUAL_HEIGHT) {
+    private val rect = RectF()
+    private val textBounds = Rect()
+    private val typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+
+    override fun draw(canvas: Canvas) {
+        val bounds = bounds
+        if (bounds.isEmpty) return
+
+        canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / VIRTUAL_WIDTH, bounds.height() / VIRTUAL_HEIGHT)
+
+        rect.set(0.45f, 0.9f, VIRTUAL_WIDTH - 0.45f, VIRTUAL_HEIGHT - 0.9f)
+        val radius = (VIRTUAL_HEIGHT - 1.8f) / 2f
+
+        paintFor(0.16f).style = Paint.Style.FILL
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        paintFor(0.92f).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+        }
+        canvas.drawRoundRect(rect, radius, radius, paint)
+
+        val p = paintFor(1f)
+        p.style = Paint.Style.FILL
+        p.typeface = typeface
+        p.textAlign = Paint.Align.CENTER
+        p.textSize = 5.75f
+        p.letterSpacing = -0.02f
+        p.getTextBounds(LABEL, 0, LABEL.length, textBounds)
+        val baseline = VIRTUAL_HEIGHT / 2f - textBounds.exactCenterY()
+        canvas.drawText(LABEL, VIRTUAL_WIDTH / 2f, baseline, p)
+
+        canvas.restore()
+    }
+
+    private companion object {
+        private const val VIRTUAL_WIDTH = 20.5f
+        private const val VIRTUAL_HEIGHT = 12f
+        private const val LABEL = "VoLTE"
+    }
+}
+
+/**
+ * iOS-style custom VoLTE badge: crisp stacked "Vo" / "LTE" inside a compact rounded border box,
+ * sized to sit cleanly beside the ascending signal bars.
+ */
+class IosVolteDrawable(context: Context) : TintDrawable(context, VIRTUAL_WIDTH, VIRTUAL_HEIGHT) {
+    private val rect = RectF()
+    private val textBounds = Rect()
+    private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
+
+    override fun draw(canvas: Canvas) {
+        val bounds = bounds
+        if (bounds.isEmpty) return
+
+        canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / VIRTUAL_WIDTH, bounds.height() / VIRTUAL_HEIGHT)
+
+        rect.set(0.45f, 0.7f, VIRTUAL_WIDTH - 0.45f, VIRTUAL_HEIGHT - 0.7f)
+        paintFor(0.9f).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.85f
+        }
+        canvas.drawRoundRect(rect, 2.4f, 2.4f, paint)
+
+        val p = paintFor(1f)
+        p.style = Paint.Style.FILL
+        p.typeface = bold
+        p.textAlign = Paint.Align.CENTER
+        p.letterSpacing = -0.02f
+
+        p.textSize = 5.0f
+        p.getTextBounds(TOP, 0, TOP.length, textBounds)
+        canvas.drawText(TOP, VIRTUAL_WIDTH / 2f, 3.9f - textBounds.exactCenterY(), p)
+
+        p.textSize = 4.5f
+        p.getTextBounds(BOTTOM, 0, BOTTOM.length, textBounds)
+        canvas.drawText(BOTTOM, VIRTUAL_WIDTH / 2f, 8.3f - textBounds.exactCenterY(), p)
+
+        canvas.restore()
+    }
+
+    private companion object {
+        private const val VIRTUAL_WIDTH = 13.8f
+        private const val VIRTUAL_HEIGHT = 12f
+        private const val TOP = "Vo"
+        private const val BOTTOM = "LTE"
+    }
+}

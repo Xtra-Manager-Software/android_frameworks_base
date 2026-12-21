@@ -376,18 +376,28 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     launch {
                         val clocks = listOfNotNull(leftClock, centerClock, rightClock)
                         val baseTypefaces = clocks.associateWith { it.typeface }
+                        val baseTextSizesPx = clocks.associateWith { it.textSize }
+                        val baseLetterSpacings = clocks.associateWith { it.letterSpacing }
                         viewModel.statusBarStyle.collect { style ->
                             HenshinStatusBarStyle.update(style)
                             val look = StatusBarLook.of(style)
                             clocks.forEach { clock ->
-                                val base = baseTypefaces[clock]
-                                clock.typeface =
-                                    Typeface.create(base, look.clockWeight, /* italic= */ false)
-                                clock.setTextSize(
-                                    TypedValue.COMPLEX_UNIT_SP,
-                                    look.clockSizeSp,
-                                )
-                                clock.letterSpacing = look.clockLetterSpacingEm
+                                if (look.useSystemClockDefaults) {
+                                    clock.typeface = baseTypefaces[clock]
+                                    baseTextSizesPx[clock]?.let {
+                                        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, it)
+                                    }
+                                    baseLetterSpacings[clock]?.let { clock.letterSpacing = it }
+                                } else {
+                                    val base = baseTypefaces[clock]
+                                    clock.typeface =
+                                        Typeface.create(base, look.clockWeight, /* italic= */ false)
+                                    clock.setTextSize(
+                                        TypedValue.COMPLEX_UNIT_SP,
+                                        look.clockSizeSp,
+                                    )
+                                    clock.letterSpacing = look.clockLetterSpacingEm
+                                }
                             }
                         }
                     }

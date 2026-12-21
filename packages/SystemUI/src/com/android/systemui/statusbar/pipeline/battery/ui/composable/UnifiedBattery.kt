@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
@@ -64,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastFirstOrNull
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.henshin.statusbar.HENSHIN_BATTERY_CORNER_RADIUS
+import com.android.systemui.henshin.statusbar.HENSHIN_BATTERY_HEIGHT
 import com.android.systemui.henshin.statusbar.IOS_BATTERY_ATTR_SCALE
 import com.android.systemui.henshin.statusbar.IOS_BATTERY_CORNER_RADIUS
 import com.android.systemui.henshin.statusbar.IOS_BATTERY_HEIGHT
@@ -72,6 +75,7 @@ import com.android.systemui.henshin.statusbar.IOS_BATTERY_INTER_GLYPH_PAD
 import com.android.systemui.henshin.statusbar.IOS_BATTERY_NUB_GAP
 import com.android.systemui.henshin.statusbar.IOS_BATTERY_NUB_WIDTH
 import com.android.systemui.henshin.statusbar.StatusBarLook
+import com.android.systemui.henshin.statusbar.henshinBatteryWidth
 import com.android.systemui.henshin.statusbar.iosBatteryBodyWidth
 import com.android.systemui.henshin.statusbar.iosBatteryGlyphScale
 import com.android.systemui.henshin.statusbar.iosBatteryTotalWidth
@@ -236,6 +240,193 @@ fun IosBattery(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * HenshinOS signature battery (B3 — Liquid Capsule): a tipless continuous pill with a soft
+ * translucent bed, subtle specular top sheen, and emerald-to-cyan fluid charge fill.
+ * Supports Hidden (0), Inside (1), and Outside (2) LineageOS percent modes.
+ */
+@Composable
+fun HenshinLiquidBattery(
+    viewModel: BatteryViewModel,
+    isDarkProvider: () -> IsAreaDark,
+    showPercentInside: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var bounds by remember { mutableStateOf(Rect()) }
+    val level = (viewModel.level ?: 0).coerceIn(0, 100)
+    val digits =
+        if (showPercentInside) viewModel.level?.glyphRepresentation() ?: emptyList()
+        else emptyList()
+    val attribution = viewModel.attribution
+    val hasThreeDigitsAndAttr = level >= 100 && attribution != null
+    val bodyW = henshinBatteryWidth(showPercentInside, hasThreeDigitsAndAttr)
+    val bodyPath =
+        remember(bodyW) {
+            Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = bodyW,
+                        bottom = HENSHIN_BATTERY_HEIGHT,
+                        cornerRadius = CornerRadius(HENSHIN_BATTERY_CORNER_RADIUS),
+                    )
+                )
+            }
+        }
+    val contentDescription = viewModel.contentDescription.load() ?: ""
+
+    Canvas(
+        modifier =
+            modifier.sysuiResTag(BatteryViewModel.TEST_TAG).onLayoutRectChanged {
+                relativeLayoutBounds ->
+                bounds =
+                    with(relativeLayoutBounds.boundsInScreen) { Rect(left, top, right, bottom) }
+            },
+        contentDescription = contentDescription,
+    ) {
+        val isDark = isDarkProvider().isDarkTheme(bounds)
+        val isCharging = attribution == BatteryGlyph.Bolt || attribution == BatteryGlyph.Defend
+        val isPowerSave = attribution == BatteryGlyph.Plus
+        val isCritical = !isCharging && !isPowerSave && level <= 20
+
+        val fillBrush =
+            when {
+                isCharging ->
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF16A34A), Color(0xFF34D399)),
+                        startX = 0f,
+                        endX = bodyW,
+                    )
+                isPowerSave ->
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFF59E0B), Color(0xFFFACC15)),
+                        startX = 0f,
+                        endX = bodyW,
+                    )
+                isCritical ->
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFFEF4444), Color(0xFFFB7185)),
+                        startX = 0f,
+                        endX = bodyW,
+                    )
+                isDark ->
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF10B981), Color(0xFF06B6D4), Color(0xFF22D3EE)),
+                        startX = 0f,
+                        endX = bodyW,
+                    )
+                else ->
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF059669), Color(0xFF0891B2)),
+                        startX = 0f,
+                        endX = bodyW,
+                    )
+            }
+        val trackColor =
+            if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
+        val borderColor =
+            if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.14f)
+        val glyphOnFill =
+            when {
+                isPowerSave -> Color.Black.copy(alpha = 0.88f)
+                else -> Color.White
+            }
+        val glyphOnTrack = if (isDark) Color.White else Color.Black.copy(alpha = 0.88f)
+
+        val sx = size.width / bodyW
+        val sy = size.height / HENSHIN_BATTERY_HEIGHT
+
+        val items = buildList {
+            for (d in digits) add(d to 1f)
+            if (attribution != null) add(attribution to if (showPercentInside) IOS_BATTERY_ATTR_SCALE else 1.05f)
+        }
+        val totalGlyphWidth =
+            if (items.isEmpty()) {
+                0f
+            } else {
+                items.fold(0f) { acc, (glyph, scaleFactor) ->
+                    acc + glyph.width * scaleFactor + IOS_BATTERY_INTER_GLYPH_PAD
+                } - IOS_BATTERY_INTER_GLYPH_PAD
+            }
+        val maxGlyphHeight =
+            items.maxOfOrNull { (glyph, scaleFactor) -> glyph.height * scaleFactor } ?: 0f
+        val gscale =
+            iosBatteryGlyphScale(
+                glyphHeight = maxGlyphHeight,
+                totalWidth = totalGlyphWidth,
+                maxHeight = if (showPercentInside) 7.4f else 8.0f,
+                maxWidth = bodyW - 3.6f,
+            )
+
+        fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlyphs(color: Color) {
+            if (items.isEmpty() || totalGlyphWidth <= 0f) return
+            var x = bodyW / 2f - (totalGlyphWidth * gscale) / 2f
+            for ((glyph, scaleFactor) in items) {
+                val itemScale = gscale * scaleFactor
+                val y = HENSHIN_BATTERY_HEIGHT / 2f - (glyph.height * itemScale) / 2f
+                translate(left = x, top = y) {
+                    scale(itemScale, pivot = Offset.Zero) {
+                        drawPath(glyph.path, color = color)
+                    }
+                }
+                x += (glyph.width * scaleFactor + IOS_BATTERY_INTER_GLYPH_PAD) * gscale
+            }
+        }
+
+        withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
+            clipPath(bodyPath) {
+                drawRect(
+                    color = trackColor,
+                    topLeft = Offset.Zero,
+                    size = Size(bodyW, HENSHIN_BATTERY_HEIGHT),
+                )
+                drawGlyphs(glyphOnTrack)
+
+                if (level > 0) {
+                    val fillRight = (bodyW * (level / 100f)).coerceAtLeast(if (level < 10) 4.2f else 0f)
+                    val fillShape =
+                        Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = 0f,
+                                    top = 0f,
+                                    right = fillRight,
+                                    bottom = HENSHIN_BATTERY_HEIGHT,
+                                    cornerRadius = CornerRadius(HENSHIN_BATTERY_CORNER_RADIUS),
+                                )
+                            )
+                        }
+                    clipPath(fillShape) {
+                        drawRect(
+                            brush = fillBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(bodyW, HENSHIN_BATTERY_HEIGHT),
+                        )
+                        // Subtle top specular sheen for the liquid feel.
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = if (isDark) 0.24f else 0.28f),
+                            topLeft = Offset(1.4f, 0.9f),
+                            size = Size((fillRight - 2.8f).coerceAtLeast(0f), 1.9f),
+                            cornerRadius = CornerRadius(1f),
+                        )
+                        drawGlyphs(glyphOnFill)
+                    }
+                }
+            }
+
+            // Ultra-thin glass rim along the outer capsule contour.
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(0.3f, 0.3f),
+                size = Size(bodyW - 0.6f, HENSHIN_BATTERY_HEIGHT - 0.6f),
+                cornerRadius = CornerRadius(HENSHIN_BATTERY_CORNER_RADIUS - 0.3f),
+                style = Stroke(width = 0.6f),
+            )
         }
     }
 }
