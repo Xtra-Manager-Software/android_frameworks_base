@@ -61,6 +61,8 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
     private static final int MAX_DOTS = 1;
 
     private int mDotPadding;
+    private int mBaseIconSpacing;
+    private int mExtraIconSpacing;
     private int mIconSpacing;
     private int mStaticDotDiameter;
     private int mUnderflowWidth;
@@ -108,12 +110,21 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         return mShouldRestrictIcons;
     }
 
+    public void setExtraIconSpacingPx(int extraSpacingPx) {
+        if (mExtraIconSpacing != extraSpacingPx) {
+            mExtraIconSpacing = extraSpacingPx;
+            mIconSpacing = mBaseIconSpacing + mExtraIconSpacing;
+            requestLayout();
+        }
+    }
+
     private void reloadDimens() {
         // This is the same value that StatusBarIconView uses
         mIconDotFrameWidth = getResources().getDimensionPixelSize(
                 com.android.internal.R.dimen.status_bar_icon_size_sp);
         mDotPadding = getResources().getDimensionPixelSize(R.dimen.overflow_icon_dot_padding);
-        mIconSpacing = getResources().getDimensionPixelSize(R.dimen.status_bar_system_icon_spacing);
+        mBaseIconSpacing = getResources().getDimensionPixelSize(R.dimen.status_bar_system_icon_spacing);
+        mIconSpacing = mBaseIconSpacing + mExtraIconSpacing;
         int radius = getResources().getDimensionPixelSize(R.dimen.overflow_dot_radius);
         mStaticDotDiameter = 2 * radius;
         mUnderflowWidth = mIconDotFrameWidth + (MAX_DOTS - 1) * (mStaticDotDiameter + mDotPadding);

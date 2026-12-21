@@ -101,6 +101,7 @@ import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
 import com.android.systemui.henshin.statusbar.IosVolteDrawable
 import com.android.systemui.henshin.statusbar.StatusBarLook
 import com.android.systemui.henshin.statusbar.StatusBarStyle
+import com.android.systemui.henshin.statusbar.StatusBarTuning
 import com.android.systemui.henshin.statusbar.percentStyle
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.lifecycle.WindowLifecycleState
@@ -619,14 +620,19 @@ private fun addBatteryComposable(
                     statusBarViewModel.statusBarStyle.collectAsState(
                         initial = StatusBarStyle.Henshin
                     )
+                val tuning by
+                    statusBarViewModel.statusBarTuning.collectAsState(
+                        initial = StatusBarTuning.Default
+                    )
                 val look = remember(style) { StatusBarLook.of(style) }
                 val density = LocalDensity.current
                 val statusIcons = remember { phoneStatusBarView.requireViewById<View>(R.id.statusIcons) }
                 SideEffect {
+                    val gapDp = (look.iconSpacingDp + tuning.systemIconSpacingDp).coerceAtLeast(0f)
                     statusIcons.setPaddingRelative(
                         statusIcons.paddingStart,
                         statusIcons.paddingTop,
-                        with(density) { look.iconSpacingDp.dp.roundToPx() },
+                        with(density) { gapDp.dp.roundToPx() },
                         statusIcons.paddingBottom,
                     )
                 }
@@ -647,6 +653,11 @@ private fun addBatteryComposable(
                     statusBarViewModel.statusBarStyle.collectAsState(
                         initial = StatusBarStyle.Henshin
                     )
+                val tuning by
+                    statusBarViewModel.statusBarTuning.collectAsState(
+                        initial = StatusBarTuning.Default
+                    )
+                val badgePadDp = (3f + tuning.systemIconSpacingDp / 2f).coerceAtLeast(0f)
                 val noSim by HenshinNoSimState.showSos.collectAsState()
                 var sosBounds by remember { mutableStateOf(Rect()) }
                 if (style != StatusBarStyle.Oem && noSim) {
@@ -673,7 +684,7 @@ private fun addBatteryComposable(
                         },
                         modifier =
                             Modifier.height(12.dp)
-                                .padding(horizontal = 3.dp)
+                                .padding(horizontal = badgePadDp.dp)
                                 .onLayoutRectChanged { relativeLayoutBounds ->
                                     sosBounds =
                                         with(relativeLayoutBounds.boundsInScreen) {
@@ -692,6 +703,11 @@ private fun addBatteryComposable(
                     statusBarViewModel.statusBarStyle.collectAsState(
                         initial = StatusBarStyle.Henshin
                     )
+                val tuning by
+                    statusBarViewModel.statusBarTuning.collectAsState(
+                        initial = StatusBarTuning.Default
+                    )
+                val badgePadDp = (3f + tuning.systemIconSpacingDp / 2f).coerceAtLeast(0f)
                 val noSim by HenshinNoSimState.showSos.collectAsState()
                 val activeSubIds by HenshinActiveSubs.subIds.collectAsState()
                 val isVolte by HenshinVolteState.isVolteActive.collectAsState()
@@ -771,7 +787,7 @@ private fun addBatteryComposable(
                         },
                         modifier =
                             Modifier.height(12.dp)
-                                .padding(horizontal = 3.dp)
+                                .padding(horizontal = badgePadDp.dp)
                                 .onLayoutRectChanged { relativeLayoutBounds ->
                                     volteBounds =
                                         with(relativeLayoutBounds.boundsInScreen) {

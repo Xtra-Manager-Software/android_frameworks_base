@@ -52,6 +52,8 @@ import androidx.annotation.NonNull;
 import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.animation.ActivityTransitionAnimator;
 import com.android.systemui.animation.DelegateTransitionAnimatorController;
+import com.android.systemui.henshin.statusbar.HenshinStatusBarTuningState;
+import com.android.systemui.henshin.statusbar.StatusBarTuning;
 import com.android.systemui.log.LogBuffer;
 import com.android.systemui.log.MultiDisplayStatusBarLogger;
 import com.android.systemui.log.core.LogLevel;
@@ -103,6 +105,7 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
                     refreshStatusBarHeight();
                 }
             };
+    private final Runnable mTuningListener;
 
     @AssistedInject
     public StatusBarWindowControllerImpl(
@@ -125,12 +128,14 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
         mLogBuffer = logBuffer;
         mMultiDisplayLogger = multiDisplayLogger;
         mStatusBarWindowView = statusBarWindowViewInflater.inflate(context);
+        mTuningListener = () -> mStatusBarWindowView.post(this::refreshStatusBarHeight);
         mLaunchAnimationContainer = mStatusBarWindowView.findViewById(
                 R.id.status_bar_launch_animation_container);
         mLpChanged = new WindowManager.LayoutParams();
 
         if (mBarHeight < 0) {
-            mBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
+            mBarHeight = computeEffectiveHeightForRotation(mContext.getDisplay() != null
+                    ? mContext.getDisplay().getRotation() : Surface.ROTATION_0);
         }
         unfoldTransitionProgressProvider.ifPresent(
                 unfoldProgressProvider -> unfoldProgressProvider.addCallback(
@@ -147,10 +152,12 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
     public void refreshStatusBarHeight() {
         Trace.beginSection("StatusBarWindowController#refreshStatusBarHeight");
         try {
-            int heightFromConfig = SystemBarUtils.getStatusBarHeight(mContext);
+            int rotation = mContext.getDisplay() != null
+                    ? mContext.getDisplay().getRotation() : Surface.ROTATION_0;
+            int effectiveHeight = computeEffectiveHeightForRotation(rotation);
 
-            if (mBarHeight != heightFromConfig) {
-                mBarHeight = heightFromConfig;
+            if (mBarHeight != effectiveHeight || mIsAttached) {
+                mBarHeight = effectiveHeight;
                 apply(mCurrentState);
             }
 
@@ -158,6 +165,27 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
         } finally {
             Trace.endSection();
         }
+    }
+
+    private int computeEffectiveHeightForRotation(int rotation) {
+        int baseHeight = SystemBarUtils.getStatusBarHeightForRotation(mContext, rotation);
+        Display display = mContext.getDisplay();
+        int currentRot = display != null ? display.getRotation() : Surface.ROTATION_0;
+        DisplayCutout cutout = display != null ? display.getCutout() : null;
+        int cutoutTop = cutout == null ? 0 : StatusBarTuning.Companion.topCutoutInsetForRotation(
+                currentRot,
+                rotation,
+                cutout.getSafeInsetTop(),
+                cutout.getSafeInsetRight(),
+                cutout.getSafeInsetBottom(),
+                cutout.getSafeInsetLeft());
+        Rect maxBounds = mContext.getResources().getConfiguration().windowConfiguration
+                .getMaxBounds();
+        boolean isLandscape = StatusBarTuning.Companion.isLandscapeForRotation(
+                currentRot, rotation, maxBounds.width(), maxBounds.height());
+        float density = mContext.getResources().getDisplayMetrics().density;
+        return HenshinStatusBarTuningState.INSTANCE.getTuning().getValue()
+                .effectiveTotalHeightPx(baseHeight, cutoutTop, density, isLandscape);
     }
 
     @Override
@@ -185,6 +213,7 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
                     e);
         }
         mStatusBarConfigurationController.addCallback(mConfigurationListener);
+        HenshinStatusBarTuningState.INSTANCE.addListener(mTuningListener);
         refreshStatusBarHeight();
         mLpChanged.copyFrom(mLp);
 
@@ -208,6 +237,7 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
             Log.e(TAG, "Failed to remove View from WindowManager. View was not attached", e);
         }
         mStatusBarConfigurationController.removeCallback(mConfigurationListener);
+        HenshinStatusBarTuningState.INSTANCE.removeListener(mTuningListener);
     }
 
     @Override
@@ -259,7 +289,7 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
     }
 
     private WindowManager.LayoutParams getBarLayoutParamsForRotation(int rotation) {
-        int height = SystemBarUtils.getStatusBarHeightForRotation(mContext, rotation);
+        int height = computeEffectiveHeightForRotation(rotation);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 height,
@@ -371,7 +401,7 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
         mLpChanged.height =
                 state.mIsLaunchAnimationRunning ? ViewGroup.LayoutParams.MATCH_PARENT : mBarHeight;
         for (int rot = Surface.ROTATION_0; rot <= Surface.ROTATION_270; rot++) {
-            int height = SystemBarUtils.getStatusBarHeightForRotation(mContext, rot);
+            int height = computeEffectiveHeightForRotation(rot);
             mLpChanged.paramsForRotation[rot].height =
                     state.mIsLaunchAnimationRunning ? ViewGroup.LayoutParams.MATCH_PARENT : height;
             // The status bar height could change at runtime if one display has a cutout while

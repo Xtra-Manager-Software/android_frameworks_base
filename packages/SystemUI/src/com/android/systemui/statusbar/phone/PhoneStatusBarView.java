@@ -42,6 +42,8 @@ import androidx.annotation.NonNull;
 
 import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.Gefingerpoken;
+import com.android.systemui.henshin.statusbar.StatusBarStyle;
+import com.android.systemui.henshin.statusbar.StatusBarTuning;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.gesture.StatusBarLongPressGestureDetector;
 import com.android.systemui.statusbar.phone.userswitcher.StatusBarUserSwitcherContainer;
@@ -75,6 +77,8 @@ public class PhoneStatusBarView extends FrameLayout {
     private float mFontScale;
     private StatusBarLongPressGestureDetector mStatusBarLongPressGestureDetector;
     private final Region mTouchableRegion = Region.obtain();
+    private StatusBarTuning mHenshinTuning = StatusBarTuning.Companion.getDefault();
+    private StatusBarStyle mHenshinStyle = StatusBarStyle.Henshin;
 
     /**
      * Draw this many pixels into the left/right side of the cutout to optimally use the space
@@ -293,15 +297,98 @@ public class PhoneStatusBarView extends FrameLayout {
         updateStatusBarHeight();
     }
 
+    /** Applies live HenshinOS status bar tuning (dual row, height, padding) without reboot. */
+    public void applyHenshinTuning(
+            @NonNull StatusBarTuning tuning, @NonNull StatusBarStyle style) {
+        mHenshinTuning = tuning.clamped();
+        mHenshinStyle = style;
+        updateStatusBarHeight();
+        requestLayout();
+    }
+
     private void updateStatusBarHeight() {
         final int waterfallTopInset =
                 mDisplayCutout == null ? 0 : mDisplayCutout.getWaterfallInsets().top;
         ViewGroup.LayoutParams layoutParams = getLayoutParams();
-        mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
-        layoutParams.height = mStatusBarHeight - waterfallTopInset;
+        int baseHeight = SystemBarUtils.getStatusBarHeight(mContext);
+        int cutoutTop = mDisplayCutout == null ? 0 : mDisplayCutout.getSafeInsetTop();
+        float density = getResources().getDisplayMetrics().density;
+        boolean isLandscape = isCurrentLandscape();
+        int row1Height = mHenshinTuning.effectiveRow1HeightPx(baseHeight, cutoutTop, density);
+        boolean dualActive = mHenshinTuning.isDualBarActive(isLandscape);
+        int row2Height = dualActive ? (int) (mHenshinTuning.getDualRow2HeightDp() * density) : 0;
+        mStatusBarHeight = row1Height + row2Height;
+        if (layoutParams != null) {
+            layoutParams.height = mStatusBarHeight - waterfallTopInset;
+            setLayoutParams(layoutParams);
+        }
         updateSystemIconsContainerHeight();
+        updateDualRowLayout(dualActive, row1Height, row2Height);
         updatePaddings();
-        setLayoutParams(layoutParams);
+    }
+
+    private boolean isCurrentLandscape() {
+        Rect bounds = getResources().getConfiguration().windowConfiguration.getMaxBounds();
+        if (!bounds.isEmpty()) {
+            return bounds.width() > bounds.height();
+        }
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    private void updateDualRowLayout(boolean dualActive, int row1Height, int row2Height) {
+        View contents = findViewById(R.id.status_bar_contents);
+        View centeredArea = findViewById(R.id.centered_area);
+        FrameLayout row2 = findViewById(R.id.dual_status_bar_row2);
+        ViewGroup row1NotifHost = findViewById(R.id.start_side_notif_and_chip_container);
+        View notifArea = findViewById(R.id.notification_icon_area);
+        if (contents == null || row2 == null || row1NotifHost == null || notifArea == null) {
+            return;
+        }
+
+        ViewGroup.LayoutParams contentsLp = contents.getLayoutParams();
+        int targetContentsH = dualActive ? row1Height : ViewGroup.LayoutParams.MATCH_PARENT;
+        if (contentsLp.height != targetContentsH) {
+            contentsLp.height = targetContentsH;
+            contents.setLayoutParams(contentsLp);
+        }
+        if (centeredArea != null) {
+            ViewGroup.LayoutParams centerLp = centeredArea.getLayoutParams();
+            int targetCenterH = dualActive ? row1Height : ViewGroup.LayoutParams.MATCH_PARENT;
+            if (centerLp.height != targetCenterH) {
+                centerLp.height = targetCenterH;
+                centeredArea.setLayoutParams(centerLp);
+            }
+        }
+
+        ViewGroup targetParent = dualActive ? row2 : row1NotifHost;
+        if (notifArea.getParent() != targetParent) {
+            if (notifArea.getParent() instanceof ViewGroup) {
+                ((ViewGroup) notifArea.getParent()).removeView(notifArea);
+            }
+            FrameLayout.LayoutParams notifLp = new FrameLayout.LayoutParams(
+                    dualActive ? ViewGroup.LayoutParams.MATCH_PARENT
+                            : ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            targetParent.addView(notifArea, notifLp);
+        } else if (notifArea.getLayoutParams() != null) {
+            int targetNotifW = dualActive ? ViewGroup.LayoutParams.MATCH_PARENT
+                    : ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (notifArea.getLayoutParams().width != targetNotifW) {
+                notifArea.getLayoutParams().width = targetNotifW;
+                notifArea.requestLayout();
+            }
+        }
+
+        ViewGroup.LayoutParams row2Lp = row2.getLayoutParams();
+        if (dualActive) {
+            if (row2Lp.height != row2Height) {
+                row2Lp.height = row2Height;
+                row2.setLayoutParams(row2Lp);
+            }
+            row2.setVisibility(View.VISIBLE);
+        } else {
+            row2.setVisibility(View.GONE);
+        }
     }
 
     private void updateSystemIconsContainerHeight() {
@@ -316,17 +403,45 @@ public class PhoneStatusBarView extends FrameLayout {
     }
 
     private void updatePaddings() {
-        int statusBarPaddingStart = getResources().getDimensionPixelSize(
+        float density = getResources().getDisplayMetrics().density;
+        int defaultSideStart = getResources().getDimensionPixelSize(
                 R.dimen.status_bar_padding_start);
+        int defaultSideEnd = getResources().getDimensionPixelSize(
+                R.dimen.status_bar_padding_end);
+        int sideStart;
+        int sideEnd;
+        if (mHenshinTuning.getSidePaddingDp() >= 0) {
+            sideStart = Math.round(mHenshinTuning.getSidePaddingDp() * density);
+            sideEnd = sideStart;
+        } else if (mHenshinStyle == StatusBarStyle.Oem) {
+            sideStart = defaultSideStart;
+            sideEnd = defaultSideEnd;
+        } else {
+            sideStart = Math.round(mHenshinTuning.effectiveSidePaddingDp(mHenshinStyle) * density);
+            sideEnd = sideStart;
+        }
+        int baseTop = getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top);
+        int offsetPx = (int) (mHenshinTuning.getTopPaddingOffsetDp() * density);
+        int padTop = offsetPx >= 0 ? baseTop + offsetPx : baseTop;
+        int padBottom = offsetPx < 0 ? -offsetPx : 0;
 
         findViewById(R.id.status_bar_contents).setPaddingRelative(
-                statusBarPaddingStart,
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_top),
-                getResources().getDimensionPixelSize(R.dimen.status_bar_padding_end),
-                0);
+                sideStart, padTop, sideEnd, padBottom);
+
+        View centeredArea = findViewById(R.id.centered_area);
+        if (centeredArea != null) {
+            centeredArea.setPaddingRelative(
+                    centeredArea.getPaddingStart(), padTop,
+                    centeredArea.getPaddingEnd(), padBottom);
+        }
+
+        View row2 = findViewById(R.id.dual_status_bar_row2);
+        if (row2 != null) {
+            row2.setPaddingRelative(sideStart, 0, sideEnd, 0);
+        }
 
         findViewById(R.id.notification_lights_out)
-                .setPaddingRelative(0, statusBarPaddingStart, 0, 0);
+                .setPaddingRelative(0, sideStart, 0, 0);
 
         findViewById(R.id.system_icons).setPaddingRelative(
                 getResources().getDimensionPixelSize(R.dimen.status_bar_icons_padding_start),

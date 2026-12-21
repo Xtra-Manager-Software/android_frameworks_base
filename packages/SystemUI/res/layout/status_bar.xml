@@ -41,6 +41,13 @@
         android:visibility="gone"
         />
 
+    <LinearLayout android:id="@+id/status_bar_rows"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
     <LinearLayout android:id="@+id/status_bar_contents"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -197,6 +204,16 @@
                      android:layout_height="@dimen/status_bar_icon_container_height" />
             </com.android.keyguard.AlphaOptimizedLinearLayout>
         </FrameLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/dual_status_bar_row2"
+        android:layout_width="match_parent"
+        android:layout_height="22dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:visibility="gone" />
+
     </LinearLayout>
 
     <com.android.keyguard.AlphaOptimizedLinearLayout

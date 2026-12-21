@@ -114,6 +114,7 @@ public class NotificationIconContainer extends ViewGroup {
     private int mAddAnimationStartIndex = -1;
     private int mCannedAnimationStartIndex = -1;
     private int mIconSize;
+    private int mIconSpacingPx;
     private boolean mDisallowNextAnimation;
     private boolean mAnimationsEnabled = true;
     private ArrayMap<String, StatusBarIcon> mReplacingIcons;
@@ -195,6 +196,14 @@ public class NotificationIconContainer extends ViewGroup {
         return false;
     }
 
+    public void setIconSpacingPx(int spacingPx) {
+        if (mIconSpacingPx != spacingPx) {
+            mIconSpacingPx = spacingPx;
+            requestLayout();
+            invalidate();
+        }
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int childCount = getChildCount();
@@ -207,8 +216,12 @@ public class NotificationIconContainer extends ViewGroup {
             measureChild(child, childWidthSpec, heightMeasureSpec);
             if (i <= maxVisibleIcons) {
                 totalWidth += child.getMeasuredWidth();
+                if (i > 0) {
+                    totalWidth += mIconSpacingPx;
+                }
             }
         }
+        totalWidth = Math.max(0, totalWidth);
         final int measuredWidth = resolveSize(totalWidth, widthMeasureSpec);
         final int measuredHeight = MeasureSpec.getSize(heightMeasureSpec);
         setMeasuredDimension(measuredWidth, measuredHeight);
@@ -430,13 +443,14 @@ public class NotificationIconContainer extends ViewGroup {
     @VisibleForTesting
     boolean isOverflowing(boolean isLastChild, float translationX, float layoutEnd,
             float iconSize) {
+        float effectiveStep = Math.max(4f, iconSize + mIconSpacingPx);
         if (isLastChild) {
             return translationX + iconSize > layoutEnd;
         } else {
             // If the child is not the last child, we need to ensure that we have room for the next
             // icon and the dot. The dot could be as large as an icon, so verify that we have room
             // for 2 icons.
-            return translationX + iconSize * 2f > layoutEnd;
+            return translationX + effectiveStep + iconSize > layoutEnd;
         }
     }
 
@@ -484,7 +498,8 @@ public class NotificationIconContainer extends ViewGroup {
             }
 
             final float drawingScale = getDrawingScale(view);
-            translationX += iconState.iconAppearAmount * view.getWidth() * drawingScale;
+            final float step = Math.max(4f, view.getWidth() * drawingScale + mIconSpacingPx);
+            translationX += iconState.iconAppearAmount * step;
         }
         if (mFirstOverflowIndex != -1) {
             translationX = mVisualOverflowStart;

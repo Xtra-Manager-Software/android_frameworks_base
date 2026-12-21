@@ -22,8 +22,12 @@ import android.app.Notification;
 import android.content.Context;
 import android.content.res.Resources;
 import android.database.ContentObserver;
+import android.graphics.Rect;
 import android.graphics.Region;
 import android.os.Handler;
+import android.view.Display;
+import android.view.DisplayCutout;
+import android.view.Surface;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.Log;
@@ -37,6 +41,8 @@ import com.android.internal.policy.SystemBarUtils;
 import com.android.systemui.EventLogTags;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Main;
+import com.android.systemui.henshin.statusbar.HenshinStatusBarTuningState;
+import com.android.systemui.henshin.statusbar.StatusBarTuning;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -230,6 +236,8 @@ public class HeadsUpManagerImpl
                 settingsObserver);
 
         statusBarStateController.addCallback(mStatusBarStateListener);
+        HenshinStatusBarTuningState.INSTANCE.addListener(
+                () -> mExecutor.execute(this::updateResources));
         updateResources();
         configurationController.addCallback(new ConfigurationController.ConfigurationListener() {
             @Override
@@ -287,7 +295,16 @@ public class HeadsUpManagerImpl
 
     private void updateResources() {
         Resources resources = mContext.getResources();
-        mHeadsUpInset = SystemBarUtils.getStatusBarHeight(mContext)
+        int baseHeight = SystemBarUtils.getStatusBarHeight(mContext);
+        Display display = mContext.getDisplay();
+        DisplayCutout cutout = display != null ? display.getCutout() : null;
+        int cutoutTop = cutout != null ? cutout.getSafeInsetTop() : 0;
+        Rect maxBounds = resources.getConfiguration().windowConfiguration.getMaxBounds();
+        boolean isLandscape = maxBounds.width() > maxBounds.height();
+        int extraHeight = HenshinStatusBarTuningState.INSTANCE.getTuning().getValue()
+                .extraHeightForHeadsUpPx(
+                        baseHeight, cutoutTop, resources.getDisplayMetrics().density, isLandscape);
+        mHeadsUpInset = baseHeight + extraHeight
                 + resources.getDimensionPixelSize(R.dimen.heads_up_status_bar_padding);
     }
 

@@ -52,6 +52,8 @@ import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationSt
 import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationState.RunningChipAnim
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
+import com.android.systemui.statusbar.phone.PhoneStatusBarView
+import com.android.systemui.statusbar.phone.StatusIconContainer
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.policy.Clock
 import javax.inject.Inject
@@ -400,6 +402,27 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 }
                             }
                         }
+                    }
+
+                    launch {
+                        val phoneBar = view as? PhoneStatusBarView
+                        val statusIcons = view.findViewById<StatusIconContainer>(R.id.statusIcons)
+                        combine(viewModel.statusBarStyle, viewModel.statusBarTuning) {
+                                style,
+                                tuning ->
+                                style to tuning
+                            }
+                            .collect { (style, tuning) ->
+                                phoneBar?.applyHenshinTuning(tuning, style)
+                                val spacingPx =
+                                    TypedValue.applyDimension(
+                                            TypedValue.COMPLEX_UNIT_DIP,
+                                            tuning.systemIconSpacingDp.toFloat(),
+                                            context.resources.displayMetrics,
+                                        )
+                                        .toInt()
+                                statusIcons?.setExtraIconSpacingPx(spacingPx)
+                            }
                     }
                 }
 
