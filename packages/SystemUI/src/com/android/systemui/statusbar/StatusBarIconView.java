@@ -180,6 +180,9 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     private Runnable mLayoutRunnable;
     private boolean mIncreasedSize;
     private boolean mShowsConversation;
+    private boolean mForceOriginalColor;
+    @Nullable
+    private Drawable mColoredAppIcon;
     private float mDozeAmount;
     private final NotificationDozeHelper mDozer;
 
@@ -509,8 +512,36 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
         return new ScalingDrawableWrapper(icon, scaleFactor);
     }
 
+    /**
+     * Overrides the displayed drawable with a full-color app launcher icon for the status bar
+     * notification area, or clears the override when {@code null} to restore the small icon.
+     */
+    public void setColoredAppIcon(@Nullable Drawable appIcon) {
+        final boolean force = appIcon != null;
+        if (mColoredAppIcon == appIcon && mForceOriginalColor == force) {
+            return;
+        }
+        mColoredAppIcon = appIcon;
+        mForceOriginalColor = force;
+        updateDrawable(false /* withClear */);
+        updateIconColor();
+        maybeUpdateIconScaleDimens();
+    }
+
+    public boolean isShowingColoredAppIcon() {
+        return mColoredAppIcon != null;
+    }
+
     @Nullable
     private Drawable loadDrawable(Context context, StatusBarIcon statusBarIcon) {
+        if (mColoredAppIcon != null) {
+            Drawable.ConstantState cached = mColoredAppIcon.getConstantState();
+            if (cached != null) {
+                return cached.newDrawable(mContext.getResources()).mutate();
+            } else {
+                return mColoredAppIcon.mutate();
+            }
+        }
         if (statusBarIcon.preloadedIcon != null) {
             Drawable.ConstantState cached = statusBarIcon.preloadedIcon.getConstantState();
             if (cached != null) {
@@ -681,7 +712,7 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
     }
 
     private void updateIconColor() {
-        if (mShowsConversation) {
+        if (mShowsConversation || mForceOriginalColor) {
             setColorFilter(null);
             return;
         }

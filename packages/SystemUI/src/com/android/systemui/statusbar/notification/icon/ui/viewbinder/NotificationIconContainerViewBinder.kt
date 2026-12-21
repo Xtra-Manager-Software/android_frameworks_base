@@ -27,8 +27,10 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.app.tracing.traceSection
 import com.android.internal.R as RInternal
 import com.android.internal.statusbar.StatusBarIcon
+import android.util.TypedValue
 import com.android.internal.util.ContrastColorUtil
 import com.android.systemui.common.ui.ConfigurationState
+import com.android.systemui.henshin.statusbar.HenshinStatusBarTuningState
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.StatusBarIconView
@@ -49,6 +51,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** Binds a view-model to a [NotificationIconContainer]. */
@@ -66,9 +70,29 @@ object NotificationIconContainerViewBinder {
         val logTag = "statusbar[$displayId]"
         view.setLogTag(logTag)
         launch {
+            HenshinStatusBarTuningState.tuning
+                .map { it.notifIconSpacingDp }
+                .distinctUntilChanged()
+                .collect { spacingDp ->
+                    val spacingPx =
+                        TypedValue.applyDimension(
+                                TypedValue.COMPLEX_UNIT_DIP,
+                                spacingDp.toFloat(),
+                                view.resources.displayMetrics,
+                            )
+                            .toInt()
+                    view.setIconSpacingPx(spacingPx)
+                }
+        }
+        launch {
             val contrastColorUtil = ContrastColorUtil.getInstance(view.context)
             val iconColors: StateFlow<NotificationIconColors> =
                 viewModel.iconColors(displayId).stateIn(this)
+            val coloredIcons: StateFlow<Boolean> =
+                HenshinStatusBarTuningState.tuning
+                    .map { it.coloredNotifIcons }
+                    .distinctUntilChanged()
+                    .stateIn(this)
             viewModel.icons.bindIcons(
                 logTag = logTag,
                 view = view,
@@ -76,8 +100,14 @@ object NotificationIconContainerViewBinder {
                 systemBarUtilsState = systemBarUtilsState,
                 notifyBindingFailures = { failureTracker.statusBarFailures = it },
                 viewStore = viewStore,
+                useMatchParentHeight = true,
             ) { _, sbiv ->
-                StatusBarIconViewBinder.bindIconColors(sbiv, iconColors, contrastColorUtil)
+                StatusBarIconViewBinder.bindIconColors(
+                    sbiv,
+                    iconColors,
+                    contrastColorUtil,
+                    coloredIcons,
+                )
             }
         }
         launch { viewModel.animationsEnabled.bindAnimationsEnabled(view) }
@@ -156,6 +186,7 @@ object NotificationIconContainerViewBinder {
         systemBarUtilsState: SystemBarUtilsState,
         notifyBindingFailures: (Collection<String>) -> Unit,
         viewStore: IconViewStore,
+        useMatchParentHeight: Boolean = false,
         bindIcon: suspend (iconKey: String, view: StatusBarIconView) -> Unit = { _, _ -> },
     ): Unit = coroutineScope {
         val iconSizeFlow: Flow<Int> =
@@ -167,7 +198,10 @@ object NotificationIconContainerViewBinder {
                     iconSize,
                     iconHPadding,
                     statusBarHeight ->
-                    FrameLayout.LayoutParams(iconSize + 2 * iconHPadding, statusBarHeight)
+                    val height =
+                        if (useMatchParentHeight) ViewGroup.LayoutParams.MATCH_PARENT
+                        else statusBarHeight
+                    FrameLayout.LayoutParams(iconSize + 2 * iconHPadding, height)
                 }
                 .stateIn(this)
         try {

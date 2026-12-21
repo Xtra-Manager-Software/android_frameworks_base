@@ -25,6 +25,8 @@ import com.android.systemui.statusbar.notification.NotificationUtils
 import com.android.systemui.statusbar.notification.icon.ui.viewmodel.NotificationIconColors
 import com.android.systemui.util.view.viewBoundsOnScreen
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 
 object StatusBarIconViewBinder {
 
@@ -53,16 +55,22 @@ object StatusBarIconViewBinder {
         view: StatusBarIconView,
         iconColors: Flow<NotificationIconColors>,
         contrastColorUtil: ContrastColorUtil,
+        coloredIcons: Flow<Boolean> = flowOf(false),
     ) {
-        iconColors.collectTracingEach("SBIV#bindIconColors") { colors ->
-            // Set the icon color
-            val isPreL = java.lang.Boolean.TRUE == view.getTag(R.id.icon_is_pre_L)
-            val isColorized = !isPreL || NotificationUtils.isGrayscale(view, contrastColorUtil)
-            view.staticDrawableColor =
-                if (isColorized) colors.staticDrawableColor(view.viewBoundsOnScreen()) else NO_COLOR
-            // Set the color for the overflow dot
-            view.setDecorColor(colors.tint)
-        }
+        combine(iconColors, coloredIcons) { colors, colored -> colors to colored }
+            .collectTracingEach("SBIV#bindIconColors") { (colors, colored) ->
+                if (colored && view.isShowingColoredAppIcon) {
+                    view.staticDrawableColor = NO_COLOR
+                } else {
+                    val isPreL = java.lang.Boolean.TRUE == view.getTag(R.id.icon_is_pre_L)
+                    val isColorized = !isPreL || NotificationUtils.isGrayscale(view, contrastColorUtil)
+                    view.staticDrawableColor =
+                        if (isColorized) colors.staticDrawableColor(view.viewBoundsOnScreen())
+                        else NO_COLOR
+                }
+                // Set the color for the overflow dot
+                view.setDecorColor(colors.tint)
+            }
     }
 }
 

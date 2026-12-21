@@ -21,10 +21,14 @@ import android.app.Notification.MessagingStyle
 import android.app.Person
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.os.UserHandle
 import android.util.Log
+import android.util.LruCache
 import android.view.View
 import android.widget.ImageView
 import com.android.app.tracing.coroutines.launchTraced as launch
@@ -34,6 +38,8 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.henshin.statusbar.HenshinStatusBarTuningState
+import com.android.systemui.henshin.statusbar.StatusBarTuning
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.StatusBarIconView
@@ -48,6 +54,8 @@ import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -90,6 +98,8 @@ constructor(
      */
     private var launcherPeopleAvatarIconJobs: ConcurrentHashMap<String, Job> =
         ConcurrentHashMap<String, Job>()
+    private val coloredAppIconCache = LruCache<String, Drawable>(48)
+    @Volatile private var coloredNotifIconsEnabled: Boolean = false
 
     fun addIconsUpdateListener(listener: OnIconUpdateRequiredListener) {
         onIconUpdateRequiredListeners += listener
@@ -101,6 +111,21 @@ constructor(
 
     fun attach() {
         notifCollection.addCollectionListener(entryListener)
+        applicationCoroutineScope.launch {
+            HenshinStatusBarTuningState.tuning
+                .map { it.coloredNotifIcons }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    coloredNotifIconsEnabled = enabled
+                    withContext(mainCoroutineContext) {
+                        for (entry in notifCollection.allNotifs) {
+                            entry.icons.statusBarIcon?.let { sbIcon ->
+                                applyColoredAppIcon(entry, sbIcon)
+                            }
+                        }
+                    }
+                }
+        }
     }
 
     private val entryListener =
@@ -144,6 +169,7 @@ constructor(
             sbIcon.scaleType = ImageView.ScaleType.CENTER_INSIDE
             val (normalIconDescriptor, _) = getIconDescriptors(entry)
             setIcon(entry, normalIconDescriptor, sbIcon)
+            applyColoredAppIcon(entry, sbIcon)
             return sbIcon
         }
 
@@ -175,6 +201,7 @@ constructor(
 
             try {
                 setIcon(entry, normalIconDescriptor, sbIcon)
+                applyColoredAppIcon(entry, sbIcon)
 
                 if (
                     android.app.Flags.hideStatusBarNotification() &&
@@ -209,6 +236,7 @@ constructor(
                 entry.sbn.notification?.let { iconBuilder.getIconContentDescription(it) }
             iconView.setNotification(entry.sbn, notificationContentDescription)
             setIcon(entry, normalIconDescriptor, iconView)
+            applyColoredAppIcon(entry, iconView)
         }
 
     /**
@@ -239,6 +267,7 @@ constructor(
             entry.icons.statusBarIcon?.let {
                 it.setNotification(entry.sbn, notificationContentDescription)
                 setIcon(entry, normalIconDescriptor, it)
+                applyColoredAppIcon(entry, it)
             }
 
             entry.icons.statusBarChipIcon?.let {
@@ -413,6 +442,40 @@ constructor(
         if (!iconView.set(iconDescriptor)) {
             throw InflationException("Couldn't create icon $iconDescriptor")
         }
+    }
+
+    private fun applyColoredAppIcon(entry: NotificationEntry, sbIcon: StatusBarIconView) {
+        val pkg = entry.sbn.packageName
+        val shouldColor =
+            coloredNotifIconsEnabled &&
+                !isImportantConversation(entry) &&
+                StatusBarTuning.shouldUseAppIconForPackage(pkg)
+        if (!shouldColor) {
+            sbIcon.setColoredAppIcon(null)
+            return
+        }
+        val targetUser =
+            if (entry.sbn.user.identifier < 0) UserHandle.SYSTEM else entry.sbn.user
+        val userId = targetUser.identifier
+        val cacheKey = "$userId:$pkg"
+        val cached = coloredAppIconCache.get(cacheKey)
+        if (cached != null) {
+            sbIcon.setColoredAppIcon(cached)
+            return
+        }
+        val loaded =
+            try {
+                val userContext = shadeContext.createContextAsUser(targetUser, 0)
+                userContext.packageManager.getApplicationIcon(pkg)
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            }
+        if (loaded != null) {
+            coloredAppIconCache.put(cacheKey, loaded)
+        }
+        sbIcon.setColoredAppIcon(loaded)
     }
 
     @Throws(InflationException::class)
