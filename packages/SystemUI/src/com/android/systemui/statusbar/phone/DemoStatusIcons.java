@@ -144,6 +144,9 @@ public class DemoStatusIcons extends StatusIconContainer implements DemoMode, Da
     @Override
     public void onDemoModeStarted() {
         mDemoMode = true;
+        if (mStatusIcons instanceof StatusIconContainer) {
+            copyIgnoredSlotsFrom((StatusIconContainer) mStatusIcons);
+        }
         mStatusIcons.setVisibility(View.GONE);
         setVisibility(View.VISIBLE);
     }

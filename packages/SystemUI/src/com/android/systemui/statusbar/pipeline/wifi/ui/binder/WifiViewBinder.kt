@@ -27,6 +27,7 @@ import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.HenshinUnifiedStatusState
 import com.android.systemui.henshin.statusbar.HenshinWifiDrawable
 import com.android.systemui.henshin.statusbar.IosWifiDrawable
 import com.android.systemui.henshin.statusbar.IosWifiIcons
@@ -112,9 +113,15 @@ object WifiViewBinder {
                     }.collect { (wifiIcon, style) ->
                         view.isVisible = wifiIcon is WifiIcon.Visible
                         if (wifiIcon is WifiIcon.Visible) {
+                            val unifiedSpec = iosWifiIcons.specFor(wifiIcon.res)
+                            HenshinUnifiedStatusState.updateWifi(
+                                visible = true,
+                                level = unifiedSpec?.level ?: 4,
+                                noInternet = unifiedSpec?.noInternet ?: false,
+                            )
                             val customSpec =
                                 if (style == StatusBarStyle.Ios || style == StatusBarStyle.Henshin) {
-                                    iosWifiIcons.specFor(wifiIcon.res)
+                                    unifiedSpec
                                 } else {
                                     null
                                 }
@@ -135,6 +142,12 @@ object WifiViewBinder {
                             } else {
                                 IconViewBinder.bind(wifiIcon.icon, iconView)
                             }
+                        } else {
+                            HenshinUnifiedStatusState.updateWifi(
+                                visible = false,
+                                level = 0,
+                                noInternet = false,
+                            )
                         }
                     }
                 }

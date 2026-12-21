@@ -95,6 +95,7 @@ import com.android.systemui.henshin.statusbar.HenshinActiveSubs
 import com.android.systemui.henshin.statusbar.HenshinBatteryPill
 import com.android.systemui.henshin.statusbar.HenshinEndSideRow
 import com.android.systemui.henshin.statusbar.HenshinNoSimState
+import com.android.systemui.henshin.statusbar.HenshinUnifiedStatusState
 import com.android.systemui.henshin.statusbar.HenshinVolteDrawable
 import com.android.systemui.henshin.statusbar.HenshinVolteState
 import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
@@ -132,6 +133,7 @@ import com.android.systemui.statusbar.phone.ui.DarkIconManager
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.phone.ui.TintedIconManager
 import com.android.systemui.statusbar.pipeline.battery.ui.composable.BatteryWithPercent
+import com.android.systemui.statusbar.pipeline.battery.ui.composable.UnifiedStatusCluster
 import com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarIconBlockListBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.HomeStatusBarTouchExclusionRegionBinder
@@ -624,9 +626,20 @@ private fun addBatteryComposable(
                     statusBarViewModel.statusBarTuning.collectAsState(
                         initial = StatusBarTuning.Default
                     )
+                val unifiedSnapshot by HenshinUnifiedStatusState.snapshot.collectAsState()
+                val unifiedActive = tuning.isUnifiedClusterActive(style)
                 val look = remember(style) { StatusBarLook.of(style) }
                 val density = LocalDensity.current
-                val statusIcons = remember { phoneStatusBarView.requireViewById<View>(R.id.statusIcons) }
+                val context = LocalContext.current
+                val statusIcons = remember {
+                    phoneStatusBarView.requireViewById<StatusIconContainer>(R.id.statusIcons)
+                }
+                val mobileSlot = remember {
+                    context.getString(com.android.internal.R.string.status_bar_mobile)
+                }
+                val wifiSlot = remember {
+                    context.getString(com.android.internal.R.string.status_bar_wifi)
+                }
                 SideEffect {
                     val gapDp = (look.iconSpacingDp + tuning.systemIconSpacingDp).coerceAtLeast(0f)
                     statusIcons.setPaddingRelative(
@@ -635,14 +648,52 @@ private fun addBatteryComposable(
                         with(density) { gapDp.dp.roundToPx() },
                         statusIcons.paddingBottom,
                     )
+                    val parent = statusIcons.parent as? ViewGroup
+                    val containers = buildList {
+                        add(statusIcons)
+                        if (parent != null) {
+                            for (i in 0 until parent.childCount) {
+                                val child = parent.getChildAt(i)
+                                if (child is StatusIconContainer && child !== statusIcons) {
+                                    add(child)
+                                }
+                            }
+                        }
+                    }
+                    if (unifiedActive) {
+                        containers.forEach { container ->
+                            container.addIgnoredSlot(mobileSlot)
+                            container.addIgnoredSlot(wifiSlot)
+                            container.addIgnoredSlot("stacked_mobile")
+                        }
+                    } else {
+                        containers.forEach { container ->
+                            container.removeIgnoredSlot(mobileSlot)
+                            container.removeIgnoredSlot(wifiSlot)
+                            container.removeIgnoredSlot("stacked_mobile")
+                        }
+                    }
                 }
-                BatteryWithPercent(
-                    modifier = Modifier.sysUiResTagContainer().wrapContentSize(),
-                    viewModel = viewModel,
-                    isDarkProvider = { statusBarViewModel.areaDark },
-                    showPercent = viewModel.isBatteryPercentSettingEnabled,
-                    look = look,
-                )
+                if (unifiedActive) {
+                    UnifiedStatusCluster(
+                        mode = tuning.unifiedClusterMode,
+                        viewModel = viewModel,
+                        snapshot = unifiedSnapshot,
+                        isDarkProvider = { statusBarViewModel.areaDark },
+                        showPercent =
+                            viewModel.isBatteryPercentSettingEnabled ||
+                                viewModel.isBatteryPercentInsideIconSettingEnabled,
+                        modifier = Modifier.sysUiResTagContainer().wrapContentSize(),
+                    )
+                } else {
+                    BatteryWithPercent(
+                        modifier = Modifier.sysUiResTagContainer().wrapContentSize(),
+                        viewModel = viewModel,
+                        isDarkProvider = { statusBarViewModel.areaDark },
+                        showPercent = viewModel.isBatteryPercentSettingEnabled,
+                        look = look,
+                    )
+                }
             }
             setId(R.id.battery_composable_view)
         }
@@ -660,7 +711,7 @@ private fun addBatteryComposable(
                 val badgePadDp = (3f + tuning.systemIconSpacingDp / 2f).coerceAtLeast(0f)
                 val noSim by HenshinNoSimState.showSos.collectAsState()
                 var sosBounds by remember { mutableStateOf(Rect()) }
-                if (style != StatusBarStyle.Oem && noSim) {
+                if (style != StatusBarStyle.Oem && noSim && !tuning.isUnifiedClusterActive(style)) {
                     val tintColor =
                         if (statusBarViewModel.areaDark.isDarkTheme(sosBounds)) {
                             android.graphics.Color.WHITE

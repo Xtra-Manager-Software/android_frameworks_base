@@ -16,12 +16,14 @@
 
 package com.android.systemui.statusbar.pipeline.mobile.ui
 
+import android.telephony.SubscriptionManager
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.henshin.statusbar.HenshinActiveSubs
 import com.android.systemui.henshin.statusbar.HenshinNoSimState
+import com.android.systemui.henshin.statusbar.HenshinUnifiedStatusState
 import com.android.systemui.shade.carrier.ShadeCarrierGroupController
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
 import com.android.systemui.statusbar.pipeline.mobile.StatusBarMobileIconKairos
@@ -63,6 +65,7 @@ constructor(
         scope.launch {
             mobileIconsViewModel.get().isNoSimFlow.collect { noSim ->
                 HenshinNoSimState.update(noSim)
+                HenshinUnifiedStatusState.updateNoSim(noSim)
             }
         }
         scope.launch {
@@ -74,6 +77,10 @@ constructor(
                 )
                 .collectLatest { (subIds, isStackable) ->
                     HenshinActiveSubs.update(subIds)
+                    HenshinUnifiedStatusState.updateActiveSubs(
+                        subIds,
+                        SubscriptionManager.getDefaultDataSubscriptionId(),
+                    )
                     logger.logUiAdapterSubIdsSentToIconController(subIds, isStackable)
                     lastValue = subIds
                     if (isStackable) {

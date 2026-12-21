@@ -321,6 +321,19 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         }
     }
 
+    /** Copies ignored slot names from another container (e.g. live bar to demo bar). */
+    void copyIgnoredSlotsFrom(StatusIconContainer other) {
+        if (other == null) {
+            return;
+        }
+        boolean changed = !mIgnoredSlots.equals(other.mIgnoredSlots);
+        if (changed) {
+            mIgnoredSlots.clear();
+            mIgnoredSlots.addAll(other.mIgnoredSlots);
+            requestLayout();
+        }
+    }
+
     /**
      * Calculates the X translation for each icon view.
      *

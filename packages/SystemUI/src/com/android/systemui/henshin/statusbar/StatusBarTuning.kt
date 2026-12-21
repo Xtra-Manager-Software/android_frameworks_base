@@ -25,6 +25,8 @@ data class StatusBarTuning(
     val systemIconSpacingDp: Int = 0,
     /** Extra spacing between notification icons, in dp. */
     val notifIconSpacingDp: Int = 0,
+    /** Unified status+battery cluster mode (0=Off, 1=IosRing, 2=HenshinHalo, 3=DuoPill). */
+    val unifiedClusterMode: UnifiedClusterMode = UnifiedClusterMode.Off,
 ) {
     fun clamped(): StatusBarTuning =
         copy(
@@ -39,6 +41,10 @@ data class StatusBarTuning(
             systemIconSpacingDp = systemIconSpacingDp.coerceIn(MIN_SPACING_DP, MAX_SPACING_DP),
             notifIconSpacingDp = notifIconSpacingDp.coerceIn(MIN_SPACING_DP, MAX_SPACING_DP),
         )
+
+    /** True when the unified status+battery cluster replaces mobile/wifi/battery indicators. */
+    fun isUnifiedClusterActive(style: StatusBarStyle): Boolean =
+        style != StatusBarStyle.Oem && unifiedClusterMode != UnifiedClusterMode.Off
 
     /** Dual status bar collapses automatically to a single row in landscape. */
     fun isDualBarActive(isLandscape: Boolean): Boolean = dualStatusBar && !isLandscape
@@ -99,6 +105,7 @@ data class StatusBarTuning(
         const val KEY_TOP_OFFSET_DP = "henshin_sb_padding_top_dp"
         const val KEY_SYSTEM_ICON_SPACING_DP = "henshin_sb_icon_spacing_dp"
         const val KEY_NOTIF_ICON_SPACING_DP = "henshin_sb_notif_spacing_dp"
+        const val KEY_UNIFIED_CLUSTER = "henshin_sb_unified_cluster"
 
         const val USE_STYLE_SIDE_PADDING = -1
         const val DEFAULT_DUAL_ROW2_HEIGHT_DP = 22

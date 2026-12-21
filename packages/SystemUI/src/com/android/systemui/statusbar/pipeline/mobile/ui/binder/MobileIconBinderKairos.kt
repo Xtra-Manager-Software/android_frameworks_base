@@ -31,10 +31,12 @@ import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.common.ui.binder.IconViewBinder
 import com.android.systemui.henshin.statusbar.HenshinCellularDrawable
 import com.android.systemui.henshin.statusbar.HenshinStatusBarStyle
+import com.android.systemui.henshin.statusbar.HenshinUnifiedStatusState
 import com.android.systemui.henshin.statusbar.IosCellularDrawable
 import com.android.systemui.henshin.statusbar.IosCellularSpec
 import com.android.systemui.henshin.statusbar.IosNetworkTypeDrawable
 import com.android.systemui.henshin.statusbar.StatusBarStyle
+import com.android.systemui.henshin.statusbar.UnifiedCellState
 import com.android.systemui.henshin.statusbar.iosShouldShowSosForSignal
 import com.android.systemui.kairos.BuildScope
 import com.android.systemui.kairos.BuildSpec
@@ -265,6 +267,19 @@ object MobileIconBinderKairos {
                     var drawableSwitched = false
                     if (newIcon is SignalIconModel.CellularTypeIconModel) {
                         val packedSignalDrawableState = newIcon.toSignalDrawableState()
+                        val unifiedSpec =
+                            IosCellularSpec.fromPackedState(packedSignalDrawableState)
+                        val unifiedLabel =
+                            dataTypeId?.let { iosNetworkTypeLabels.labelFor(it.resId) } ?: ""
+                        HenshinUnifiedStatusState.updateCell(
+                            UnifiedCellState(
+                                subId = viewModel.subscriptionId,
+                                filledBars = unifiedSpec.filledBars,
+                                networkLabel = unifiedLabel,
+                                isSos = iosShouldShowSosForSignal(unifiedSpec, hasNetworkType),
+                                carrierChange = unifiedSpec.carrierChange,
+                            )
+                        )
                         viewModel.verboseLogger?.logBinderReceivedSignalCellularTypeIcon(
                             parentView = view,
                             subId = viewModel.subscriptionId,
