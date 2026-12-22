@@ -37,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +76,8 @@ import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.henshin.glass.HenshinCardsGlass
 import com.android.systemui.henshin.notifications.HENSHIN_DOCK
 import com.android.systemui.henshin.notifications.HenshinClock
+import com.android.systemui.henshin.magicbar.MagicBarHub
+import com.android.systemui.henshin.magicbar.NowBarShadeDeck
 import com.android.systemui.henshin.notifications.HenshinDock
 import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinPlayer
@@ -164,9 +168,25 @@ internal fun ContentScope.HenshinSingleShade(
     val playerAlpha = rememberPlayerAlpha()
     // What stays beside the notifications goes away with them while a block is open over them.
     val isExpanded = expansion.state != ExpandedBlockState.Closed
+    val magicBarState by MagicBarHub.uiState.collectAsState()
     val player =
         @Composable { modifier: Modifier ->
-            if (isOpen && viewModel.isQsEnabled && viewModel.showMedia) {
+            if (isOpen && magicBarState.showNowBarShade) {
+                NowBarShadeDeck(
+                    isDark = glass.isNight,
+                    modifier =
+                        modifier
+                            .padding(horizontal = side)
+                            .pullPlayer(pull, at = .5f, playerAlpha)
+                            .expandedFade(expansion, floor = 0f),
+                )
+            }
+            if (
+                isOpen &&
+                    viewModel.isQsEnabled &&
+                    viewModel.showMedia &&
+                    !magicBarState.shouldHideHenshinPlayer
+            ) {
                 HenshinPlayer(
                     viewModel.mediaViewModelFactory,
                     glass,

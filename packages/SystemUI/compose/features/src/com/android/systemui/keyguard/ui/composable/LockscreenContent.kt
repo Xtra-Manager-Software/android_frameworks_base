@@ -21,7 +21,14 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.android.systemui.henshin.magicbar.NowBarLockscreenPill
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,6 +176,16 @@ class LockscreenContent(
             )
         }
         LockscreenFrontScrim(lockscreenFrontScrimViewModel)
+        Box(
+            modifier =
+                Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = min(viewModel.alpha, contentAlphaAnimatable.value) }
+                    .navigationBarsPadding()
+                    .padding(bottom = 148.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            NowBarLockscreenPill(isDark = true)
+        }
     }
 
     @VisibleForTesting

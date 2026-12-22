@@ -91,6 +91,8 @@ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDispla
 import com.android.systemui.headline.ui.compose.Headline
 import com.android.systemui.headline.ui.compose.drawWithHeadlineScrim
 import com.android.systemui.headline.ui.viewmodel.HeadlineViewModel
+import com.android.systemui.henshin.magicbar.MagicBarHub
+import com.android.systemui.henshin.magicbar.NowBarStatusBarChip
 import com.android.systemui.henshin.statusbar.HenshinActiveSubs
 import com.android.systemui.henshin.statusbar.HenshinBatteryPill
 import com.android.systemui.henshin.statusbar.HenshinEndSideRow
@@ -532,8 +534,45 @@ private fun addStartSideComposable(
                         )
                     }
 
+                val magicState by MagicBarHub.uiState.collectAsState()
+                val hideStatusBarForIsland = magicState.showDynamicIsland && magicState.isExpanded
+                val endSideContainerView = remember {
+                    phoneStatusBarView.findViewById<View>(R.id.status_bar_end_side_container)
+                }
+                androidx.compose.runtime.LaunchedEffect(hideStatusBarForIsland, isRtl) {
+                    val slidePx = 42f * density
+                    val dir = if (isRtl) -1f else 1f
+                    val interpolator = android.view.animation.DecelerateInterpolator(1.8f)
+                    startSideContainerView.animate().cancel()
+                    startSideContainerView
+                        .animate()
+                        .translationX(if (hideStatusBarForIsland) -slidePx * dir else 0f)
+                        .alpha(if (hideStatusBarForIsland) 0f else 1f)
+                        .setDuration(220L)
+                        .setInterpolator(interpolator)
+                        .start()
+                    endSideContainerView?.let { endView ->
+                        endView.animate().cancel()
+                        endView
+                            .animate()
+                            .translationX(if (hideStatusBarForIsland) slidePx * dir else 0f)
+                            .alpha(if (hideStatusBarForIsland) 0f else 1f)
+                            .setDuration(220L)
+                            .setInterpolator(interpolator)
+                            .start()
+                    }
+                }
                 val chipsVisibilityModel = statusBarViewModel.ongoingActivityChips
-                if (chipsVisibilityModel.areChipsAllowed) {
+                if (magicState.showNowBarStatusChip && chipsVisibilityModel.areChipsAllowed) {
+                    val isDarkChip =
+                        statusBarViewModel.areaDark.isDarkTheme(statusBarBoundsViewModel.clockBounds)
+                    NowBarStatusBarChip(
+                        isDark = isDarkChip,
+                        modifier = Modifier.padding(start = 6.dp, end = 4.dp),
+                    )
+                }
+
+                if (chipsVisibilityModel.areChipsAllowed && !magicState.shouldHideStatusBarOngoingChips) {
                     OngoingActivityChips(
                         chips = chipsVisibilityModel.chips,
                         iconViewStore = iconViewStore,

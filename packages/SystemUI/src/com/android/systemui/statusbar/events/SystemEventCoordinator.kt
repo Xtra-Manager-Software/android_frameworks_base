@@ -24,6 +24,7 @@ import android.provider.DeviceConfig
 import android.provider.DeviceConfig.NAMESPACE_PRIVACY
 import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.Flags
+import com.android.systemui.henshin.magicbar.MagicBarHub
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAware
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
@@ -94,6 +95,7 @@ constructor(
     }
 
     fun notifyPluggedIn(@IntRange(from = 0, to = 100) batteryLevel: Int) {
+        if (MagicBarHub.shouldSuppressAospBatteryEvent()) return
         scope.launch(mainCoroutineContext) {
             scheduler.onStatusEvent(
                 BatteryEvent(

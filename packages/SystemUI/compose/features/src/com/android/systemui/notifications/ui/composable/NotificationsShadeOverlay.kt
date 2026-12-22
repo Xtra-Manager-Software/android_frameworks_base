@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,6 +74,8 @@ import com.android.systemui.henshin.glass.HenshinCards
 import com.android.systemui.henshin.glass.HenshinCardsGlass
 import com.android.systemui.henshin.notifications.HENSHIN_DOCK
 import com.android.systemui.henshin.notifications.HenshinClock
+import com.android.systemui.henshin.magicbar.MagicBarHub
+import com.android.systemui.henshin.magicbar.NowBarShadeDeck
 import com.android.systemui.henshin.notifications.HenshinDock
 import com.android.systemui.henshin.notifications.HenshinEmpty
 import com.android.systemui.henshin.notifications.HenshinNotificationsViewModel
@@ -281,7 +284,21 @@ constructor(
                     stackTopPadding = notificationStackPadding,
                     stackBottomPadding = { bottomPadding },
                     aboveNotifications = { modifier ->
-                        if (viewModel.showMedia && isHenshin) {
+                        val magicState by MagicBarHub.uiState.collectAsState()
+                        if (magicState.showNowBarShade) {
+                            NowBarShadeDeck(
+                                isDark = henshinGlass.isNight,
+                                modifier =
+                                    modifier
+                                        .padding(horizontal = notificationStackPadding)
+                                        .pullPlayer(pull, at = .2f),
+                            )
+                        }
+                        if (
+                            viewModel.showMedia &&
+                                isHenshin &&
+                                !magicState.shouldHideHenshinPlayer
+                        ) {
                             HenshinPlayer(
                                 viewModel.mediaViewModelFactory,
                                 henshinGlass,
@@ -290,7 +307,7 @@ constructor(
                                     .padding(horizontal = notificationStackPadding)
                                     .pullPlayer(pull, at = .2f),
                             )
-                        } else if (viewModel.showMedia) {
+                        } else if (viewModel.showMedia && !magicState.shouldHideHenshinPlayer) {
                             Element(
                                 key = Media.Elements.MediaCarousel,
                                 modifier = modifier.padding(horizontal = notificationStackPadding),
